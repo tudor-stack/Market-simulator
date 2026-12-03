@@ -189,9 +189,41 @@ Returns the definition of every configurable parameter: type, min, max, default,
 
 Covers: instrument settings, fundamental parameters, market rules, per-population-type strategy parameters, latency distribution options, and simulation settings (horizon, base interval, threading config).
 
+#### Response body
+
+```jsonc
+{
+  "params": [
+    {
+      "path": "rules.taker_fee_bps",   // dotted path in the config
+      "type": "float",                 // "int" | "float" | "bool" | "enum" | "distribution"
+      "default": 0.5,
+      "min": -10,
+      "max": 10,
+      "unit": "bps",
+      "description": "Fee charged to the aggressor"
+    },
+    {
+      "path": "rules.allocation",
+      "type": "enum",
+      "default": "price_time",
+      "values": ["price_time", "pro_rata"]
+    }
+  ]
+}
+```
+
+`min`, `max`, `unit`, `values` and `description` are optional. For `enum`, `values` lists the allowed values; for `distribution`, it lists the allowed `kind`s.
+
 ### 2. `POST /api/simulations` — submit a run
 
 Accepts the full simulation configuration. Validates every field against the schema. On success, returns `202` with a `run_id` and begins the simulation. On validation failure, returns `400` with a field-level error (`code`, `field`, `message`).
+
+Error body (all non-2xx responses use the same shape; `field` is present only for validation errors):
+
+```json
+{ "error": { "code": "out_of_range", "field": "rules.taker_fee_bps", "message": "must be between -10 and 10" } }
+```
 
 The backend does not block until the simulation finishes — it returns immediately and the frontend polls for progress.
 
@@ -280,7 +312,18 @@ The backend does not block until the simulation finishes — it returns immediat
 }
 ```
 
-Distributions are tagged unions: `{ "kind": "<name>", ...params }`. Supported kinds: `lognormal`, `uniform`, `constant`. Adding a distribution later does not break the schema.
+Distributions are tagged unions: `{ "kind": "<name>", ...params }`. Adding a distribution later does not break the schema.
+
+| Used for | Kind | Params |
+|---|---|---|
+| Latency (`feed_latency`, `order_latency`) | `lognormal` | `median_ns`, `sigma` |
+| | `uniform` | `min_ns`, `max_ns` |
+| | `constant` | `value_ns` |
+| Size (`size_dist`) | `lognormal` | `mu`, `sigma` |
+| | `uniform` | `min`, `max` |
+| | `constant` | `value` |
+| Depth (`depth_dist`) | `geometric` | `p` |
+| | `constant` | `value` |
 
 Each population has per-type strategy parameters under `params`, plus `feed_latency` and `order_latency` controlling how stale the agent's view is and how long its orders take to arrive at the engine.
 
