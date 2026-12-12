@@ -64,8 +64,10 @@ export function getStatus(id: string): Promise<SimStatus> {
   return request('GET', run(id));
 }
 
-export function getResult(id: string): Promise<SimResult> {
-  return request('GET', `${run(id)}/result`);
+// `from`: index of the first base bucket to return (0 = everything).
+export function getResult(id: string, from = 0): Promise<SimResult> {
+  const query = from > 0 ? `?from=${from}` : '';
+  return request('GET', `${run(id)}/result${query}`);
 }
 
 export function cancelSimulation(id: string): Promise<CancelResponse> {

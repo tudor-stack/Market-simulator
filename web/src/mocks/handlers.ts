@@ -59,12 +59,22 @@ export const handlers = [
     return sim ? HttpResponse.json(sim.status(Date.now())) : notFound(id);
   }),
 
-  http.get('*/api/simulations/:id/result', ({ params }) => {
+  http.get('*/api/simulations/:id/result', ({ params, request }) => {
     const id = String(params.id);
     const sim = runs.get(id);
     // Cancelled runs discard their partial results
     if (!sim || sim.isCancelled()) return notFound(id);
-    return HttpResponse.json(sim.result(Date.now()));
+
+    const raw = new URL(request.url).searchParams.get('from') ?? '0';
+    const from = Number(raw);
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(from)) {
+      return error(400, {
+        code: 'invalid_value',
+        field: 'from',
+        message: 'must be a non-negative integer',
+      });
+    }
+    return HttpResponse.json(sim.result(Date.now(), from));
   }),
 
   http.delete('*/api/simulations/:id', ({ params }) => {

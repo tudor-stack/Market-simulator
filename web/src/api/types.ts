@@ -232,12 +232,14 @@ export interface Warning {
 }
 
 // While `complete` is false, candles/series grow between polls and the
-// summary fields are null.
+// summary fields are null. With `?from=`, candles/series hold only the
+// buckets from `offset` onward.
 export interface SimResult {
   run_id: string;
   seed: number;
   config_hash: string;
   complete: boolean;
+  offset: number; // index of the first bucket in candles/series
   meta: ResultMeta;
   candles: Candles;
   series: Series;

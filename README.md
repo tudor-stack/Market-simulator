@@ -353,6 +353,14 @@ Frontend polls every 500ms. Once `status` is `"running"`, it also begins fetchin
 
 The main payload. While the simulation is running, returns whatever has been computed so far. Arrays grow as the simulation advances; summary metrics are `null` until `complete` is `true`.
 
+#### Query parameters
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `from` | int | `0` | Index of the first base bucket to return. `candles` and `series` contain only buckets `from` onward; everything else (meta, summaries, engine stats) is returned in full. A `from` past the end returns empty arrays. Must be a non-negative integer, otherwise `400` with `field: "from"`. |
+
+Polling with `from` set to the number of buckets already received returns only the new ones, so each poll stays small even for a 24 h run (864,000 buckets).
+
 #### Response structure
 
 **Top level:**
@@ -363,6 +371,7 @@ The main payload. While the simulation is running, returns whatever has been com
 | `seed` | int64 | Echoed from request |
 | `config_hash` | string | SHA-256 of canonicalized config; same hash + seed = identical result |
 | `complete` | boolean | `false` while computing, `true` when final |
+| `offset` | int | Index of the first bucket in `candles` and `series`; equals `from` |
 
 **`meta` — simulation parameters echoed back:**
 
@@ -468,7 +477,7 @@ Each entry in `latency_ns` (`overall`, `limit_resting`, `limit_crossing`, `cance
 
 #### Progressive rendering
 
-While `complete` is `false`, the frontend polls the result endpoint every 1-2 seconds. Candle and series arrays grow — the backend appends but never revises earlier entries. The chart extends to the right. Engine stats update cumulatively. `market_quality` and `agents` remain `null` until the run finishes.
+While `complete` is `false`, the frontend polls the result endpoint every 1-2 seconds with `from` set to the number of buckets it already has, and appends what comes back. Candle and series arrays grow — the backend appends but never revises earlier entries, so appending is always correct. The chart extends to the right. Engine stats update cumulatively. `market_quality` and `agents` remain `null` until the run finishes.
 
 The backend writes candles in strict time order. A candle at time `t` is finalized before the simulation advances past `t + base_interval_ns`. No global post-processing is applied to the candle array — everything is computable incrementally.
 

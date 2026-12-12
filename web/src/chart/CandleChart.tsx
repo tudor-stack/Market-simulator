@@ -19,13 +19,15 @@ interface Props {
   intervalNs: number;
   priceScale: number; // ticks / priceScale = display price
   tickSize: number;
+  follow?: boolean; // keep the whole run in view as bars are added
 }
 
-export function CandleChart({ bars, intervalNs, priceScale, tickSize }: Props) {
+export function CandleChart({ bars, intervalNs, priceScale, tickSize, follow = false }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candlesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const wasFollowingRef = useRef(false);
 
   // Create the chart once
   useEffect(() => {
@@ -104,7 +106,11 @@ export function CandleChart({ bars, intervalNs, priceScale, tickSize }: Props) {
         color: b.c >= b.o ? `${UP}80` : `${DOWN}80`,
       })),
     );
-  }, [bars, priceScale]);
+    // Fit while following, and once more for the update that ends it (the
+    // final result arrives together with the switch to follow = false)
+    if (follow || wasFollowingRef.current) chartRef.current!.timeScale().fitContent();
+    wasFollowingRef.current = follow;
+  }, [bars, priceScale, follow]);
 
   // Show the whole run again after switching interval
   useEffect(() => {
