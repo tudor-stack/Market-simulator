@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { aggregate, availableIntervals } from './chart/aggregate';
 import { CandleChart } from './chart/CandleChart';
 import { defaultConfig } from './defaultConfig';
+import { ResultsPanels } from './results/ResultsPanels';
 import { RunControls } from './run/RunControls';
 import { useSimulationRun } from './run/useSimulationRun';
 import './App.css';
@@ -55,6 +56,8 @@ function App() {
           {run.phase === 'idle' ? 'Press Run to start a simulation' : 'Waiting for data...'}
         </div>
       )}
+
+      {result && <ResultsPanels result={result} />}
     </main>
   );
 }
