@@ -10,7 +10,7 @@ interface Props {
 
 const LABELS: Record<RunPhase, string> = {
   idle: 'Ready',
-  submitting: 'Submitting…',
+  submitting: 'Submitting...',
   queued: 'Queued',
   running: 'Running',
   completed: 'Completed',
