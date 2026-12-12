@@ -541,7 +541,7 @@ npm ci          # installs exact versions from package-lock.json
 npm run dev     # http://localhost:5173
 ```
 
-In dev, the API is served by an in-browser mock (`web/src/mocks`), so no backend is needed. The browser console shows `[MSW] Mocking enabled.` when it is active. To use a real backend instead, set `VITE_MOCK_API=false` in `web/.env.development` (and `VITE_API_URL` if the backend runs on another origin), then restart `npm run dev`.
+In dev, the API is served by an in-browser mock (`web/src/mocks`), so no backend is needed. The browser console shows `[MSW] Mocking enabled.` when it is active. To use the C++ server instead, see [Run the API Server](#run-the-api-server).
 
 | Command | What it does |
 |---|---|
@@ -553,6 +553,21 @@ In dev, the API is served by an in-browser mock (`web/src/mocks`), so no backend
 | `npm run preview` | Serves the production build locally |
 
 Use `npm ci`, not `npm install`, after pulling: it installs exactly what is in the lockfile and does not modify it. Web source files must be saved as UTF-8; other encodings break the build.
+
+### Run the API Server
+
+The `market-simulator` binary serves the five API endpoints on `http://127.0.0.1:8080`:
+
+```bash
+cmake -B build
+cmake --build build
+./build/api/market-simulator              # Linux / macOS
+build\api\Debug\market-simulator.exe       # Windows (Visual Studio generator)
+```
+
+Pass a port as the first argument or set `SI_PORT` to use another one. To point the web app at it, set `VITE_MOCK_API=false` in `web/.env.development` and restart `npm run dev`; the dev server proxies `/api` to port 8080.
+
+> **Stub:** `run_simulation` (`gateway/src/run_simulation.cpp`) currently generates a random walk with placeholder statistics, like the web mock. The HTTP layer, config validation and job handling are real; the engine and agents replace the stub behind the same function.
 
 ### Pre-commit Hooks
 

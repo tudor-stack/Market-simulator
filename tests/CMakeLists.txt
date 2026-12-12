@@ -16,5 +16,12 @@ add_executable(engine_tests
 
 target_link_libraries(engine_tests PRIVATE GTest::gtest_main si::engine)
 
+add_executable(api_tests
+    api_test.cpp
+)
+
+target_link_libraries(api_tests PRIVATE GTest::gtest_main si::api)
+
 include(GoogleTest)
 gtest_discover_tests(engine_tests)
+gtest_discover_tests(api_tests)
