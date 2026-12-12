@@ -34,3 +34,59 @@
 .candle-chart {
     height: 480px;
 }
+
+.run-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+    .run-controls button {
+        font: inherit;
+        font-size: 14px;
+        padding: 6px 16px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-h);
+        cursor: pointer;
+    }
+
+        .run-controls button.primary {
+            border-color: var(--accent-border);
+            background: var(--accent-bg);
+        }
+
+        .run-controls button:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+
+    .run-controls progress {
+        width: 160px;
+    }
+
+.run-status {
+    font-size: 14px;
+    min-width: 110px;
+    text-align: left;
+}
+
+.run-status--failed,
+.run-error {
+    color: #ef5350;
+}
+
+.run-error {
+    font-size: 14px;
+}
+
+.chart-placeholder {
+    height: 480px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    color: var(--text);
+}

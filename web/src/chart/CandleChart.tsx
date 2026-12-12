@@ -17,17 +17,17 @@ const DOWN = '#ef5350';
 interface Props {
   bars: Bar[];
   intervalNs: number;
-  priceScale: number; // ticks / priceScale = display price
+  priceScale: number;
   tickSize: number;
+  follow?: boolean;
 }
 
-export function CandleChart({ bars, intervalNs, priceScale, tickSize }: Props) {
+export function CandleChart({ bars, intervalNs, priceScale, tickSize, follow = false }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candlesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeRef = useRef<ISeriesApi<'Histogram'> | null>(null);
 
-  // Create the chart once
   useEffect(() => {
     const chart = createChart(containerRef.current!, {
       autoSize: true,
@@ -51,7 +51,6 @@ export function CandleChart({ bars, intervalNs, priceScale, tickSize }: Props) {
       wickDownColor: DOWN,
     });
 
-    // Volume as an overlay in the bottom 20% of the pane
     volumeRef.current = chart.addSeries(HistogramSeries, {
       priceScaleId: 'volume',
       priceFormat: { type: 'volume' },
@@ -67,7 +66,6 @@ export function CandleChart({ bars, intervalNs, priceScale, tickSize }: Props) {
     };
   }, []);
 
-  // Axis labels and price precision depend on the interval and instrument
   useEffect(() => {
     const chart = chartRef.current!;
     const withTenths = intervalNs < 1e9;
@@ -85,7 +83,6 @@ export function CandleChart({ bars, intervalNs, priceScale, tickSize }: Props) {
     });
   }, [intervalNs, priceScale, tickSize]);
 
-  // Push data whenever the bars change
   useEffect(() => {
     const toPrice = (ticks: number) => ticks / priceScale;
     candlesRef.current!.setData(
@@ -104,9 +101,9 @@ export function CandleChart({ bars, intervalNs, priceScale, tickSize }: Props) {
         color: b.c >= b.o ? `${UP}80` : `${DOWN}80`,
       })),
     );
-  }, [bars, priceScale]);
+    if (follow) chartRef.current!.timeScale().fitContent();
+  }, [bars, priceScale, follow]);
 
-  // Show the whole run again after switching interval
   useEffect(() => {
     chartRef.current!.timeScale().fitContent();
   }, [intervalNs]);
