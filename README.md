@@ -369,7 +369,7 @@ Polling with `from` set to the number of buckets already received returns only t
 |---|---|---|
 | `run_id` | string | Server-assigned identifier |
 | `seed` | int64 | Echoed from request |
-| `config_hash` | string | SHA-256 of canonicalized config; same hash + seed = identical result |
+| `config_hash` | string | 64-bit FNV-1a of the canonical config JSON (sorted keys), prefixed `fnv64-`; same hash + seed = identical result |
 | `complete` | boolean | `false` while computing, `true` when final |
 | `offset` | int | Index of the first bucket in `candles` and `series`; equals `from` |
 
