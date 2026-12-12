@@ -52,7 +52,7 @@ function App() {
         />
       ) : (
         <div className="chart-placeholder">
-          {run.phase === 'idle' ? 'Press Run to start a simulation' : 'Waiting for data…'}
+          {run.phase === 'idle' ? 'Press Run to start a simulation' : 'Waiting for data...'}
         </div>
       )}
     </main>
