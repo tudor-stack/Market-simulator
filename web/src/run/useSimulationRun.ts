@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { appendResult, bucketCount } from '../api/appendResult';
 import { ApiError, cancelSimulation, getResult, getStatus, submitSimulation } from '../api/client';
 import type { SimConfig, SimResult } from '../api/types';
 
@@ -70,6 +71,13 @@ export function useSimulationRun() {
       const { run_id } = await submitSimulation(config);
       update({ phase: 'queued', runId: run_id });
 
+      // Each poll asks only for buckets not received yet and appends them
+      let received: SimResult | null = null;
+      const fetchNew = async () => {
+        received = appendResult(received, await getResult(run_id, bucketCount(received)));
+        return received;
+      };
+
       let lastResultAt = 0;
       while (!stale()) {
         const status = await getStatus(run_id);
@@ -82,11 +90,11 @@ export function useSimulationRun() {
             update({ phase: 'running', progress: status.progress });
             if (Date.now() - lastResultAt >= RESULT_POLL_MS) {
               lastResultAt = Date.now();
-              update({ result: await getResult(run_id) });
+              update({ result: await fetchNew() });
             }
             break;
           case 'completed': {
-            const result = await getResult(run_id);
+            const result = await fetchNew();
             update({ phase: 'completed', progress: 1, result });
             return;
           }

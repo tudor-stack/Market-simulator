@@ -76,7 +76,8 @@ export class FakeSimulation {
     return { run_id: this.runId, status: state };
   }
 
-  result(now: number): SimResult {
+  // `from`: index of the first bucket to return in candles/series.
+  result(now: number, from = 0): SimResult {
     const target = Math.floor(this.progress(now) * this.totalBuckets);
     while (this.candles.t.length < target) this.step();
 
@@ -91,6 +92,7 @@ export class FakeSimulation {
       seed: this.config.seed,
       config_hash: `mock-${hashString(JSON.stringify(this.config))}`,
       complete,
+      offset: from,
       meta: {
         horizon_ns: this.config.horizon_ns,
         base_interval_ns: this.config.base_interval_ns,
@@ -99,8 +101,8 @@ export class FakeSimulation {
         burn_in_ns: 0,
         sim_wall_ms: wallMs,
       },
-      candles: this.candles,
-      series: this.series,
+      candles: sliceColumns(this.candles, from),
+      series: sliceColumns(this.series, from),
       market_quality: this.summary?.quality ?? null,
       agents: this.summary?.agents ?? null,
       engine: this.engineStats(wallMs),
@@ -230,6 +232,15 @@ export class FakeSimulation {
       note: 'engine-internal command processing only; excludes agent logic and I/O',
     };
   }
+}
+
+// Slices every array column of a columnar object from `from` onward.
+function sliceColumns<T extends Record<keyof T, number[]>>(columns: T, from: number): T {
+  const out = {} as T;
+  for (const key of Object.keys(columns) as (keyof T)[]) {
+    out[key] = columns[key].slice(from) as T[keyof T];
+  }
+  return out;
 }
 
 function fakeHistogram(p50: number): LatencyHistogram {
