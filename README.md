@@ -189,13 +189,18 @@ Returns the definition of every configurable parameter: type, min, max, default,
 
 Covers: instrument settings, fundamental parameters, market rules, per-population-type strategy parameters, latency distribution options, and simulation settings (horizon, base interval, threading config).
 
+The schema lives in [`api/schema.json`](api/schema.json). The server embeds it at build time and the mock backend imports the same file, so they can't drift apart. `tests/schema_test.cpp` checks it against the config parser: every default is accepted, every `min`/`max` and choice is accepted, and values just outside them are rejected on the same field.
+
 #### Response body
 
 ```jsonc
 {
-  "params": [
+  "groups": [{ "id": "rules", "label": "Rules" }],    // form sections, in order
+  "params": [                                         // top-level config fields
     {
       "path": "rules.taker_fee_bps",   // dotted path in the config
+      "label": "Taker fee",
+      "group": "rules",
       "type": "float",                 // "int" | "float" | "bool" | "enum" | "distribution"
       "default": 0.5,
       "min": -10,
@@ -205,15 +210,46 @@ Covers: instrument settings, fundamental parameters, market rules, per-populatio
     },
     {
       "path": "rules.allocation",
+      "label": "Allocation",
+      "group": "rules",
       "type": "enum",
       "default": "price_time",
-      "values": ["price_time", "pro_rata"]
+      "choices": [
+        { "label": "Price-time (FIFO)", "value": "price_time" },
+        { "label": "Pro-rata", "value": "pro_rata" }
+      ]
+    }
+  ],
+  "distributions": {                  // per family: "latency" | "size" | "depth"
+    "latency": [
+      {
+        "kind": "uniform",
+        "label": "Uniform",
+        "params": [
+          { "path": "min_ns", "label": "Min", "type": "float", "default": 100000, "min": 0, "unit": "ns" },
+          { "path": "max_ns", "label": "Max", "type": "float", "default": 1000000, "min_from": "min_ns", "unit": "ns" }
+        ]
+      }
+    ]
+  },
+  "population": [                     // fields every population has
+    { "path": "count", "label": "Agents", "type": "int", "default": 10, "min": 0, "max": 100000 },
+    { "path": "feed_latency", "label": "Feed latency", "type": "distribution", "family": "latency", "default": null }
+  ],
+  "agents": [
+    {
+      "type": "market_maker",
+      "label": "Market makers",
+      "params": [                     // paths relative to population.params
+        { "path": "quote_size", "label": "Quote size", "type": "int", "default": 100, "min": 1, "unit": "lots" }
+      ],
+      "default": { "type": "market_maker", "count": 5, "params": { "...": "..." } }
     }
   ]
 }
 ```
 
-`min`, `max`, `unit`, `values` and `description` are optional. For `enum`, `values` lists the allowed values; for `distribution`, it lists the allowed `kind`s.
+`min`, `max`, `unit`, `choices` and `description` are optional. For `enum`, `choices` lists the allowed values; on a number it lists preset values (`horizon_ns`, `base_interval_ns`). `min_from` names a sibling field whose value is the minimum. A `distribution` field takes any kind of its `family`. Each agent's `default` is the population a new one starts from; all defaults together give the example request body below.
 
 ### 2. `POST /api/simulations` — submit a run
 
@@ -369,7 +405,7 @@ Polling with `from` set to the number of buckets already received returns only t
 |---|---|---|
 | `run_id` | string | Server-assigned identifier |
 | `seed` | int64 | Echoed from request |
-| `config_hash` | string | SHA-256 of canonicalized config; same hash + seed = identical result |
+| `config_hash` | string | 64-bit FNV-1a of the canonical config JSON (sorted keys), prefixed `fnv64-`; same hash + seed = identical result |
 | `complete` | boolean | `false` while computing, `true` when final |
 | `offset` | int | Index of the first bucket in `candles` and `series`; equals `from` |
 
@@ -541,7 +577,7 @@ npm ci          # installs exact versions from package-lock.json
 npm run dev     # http://localhost:5173
 ```
 
-In dev, the API is served by an in-browser mock (`web/src/mocks`), so no backend is needed. The browser console shows `[MSW] Mocking enabled.` when it is active. To use a real backend instead, set `VITE_MOCK_API=false` in `web/.env.development` (and `VITE_API_URL` if the backend runs on another origin), then restart `npm run dev`.
+In dev, the API is served by an in-browser mock (`web/src/mocks`), so no backend is needed. The browser console shows `[MSW] Mocking enabled.` when it is active. To use the C++ server instead, see [Run the API Server](#run-the-api-server).
 
 | Command | What it does |
 |---|---|
@@ -553,6 +589,21 @@ In dev, the API is served by an in-browser mock (`web/src/mocks`), so no backend
 | `npm run preview` | Serves the production build locally |
 
 Use `npm ci`, not `npm install`, after pulling: it installs exactly what is in the lockfile and does not modify it. Web source files must be saved as UTF-8; other encodings break the build.
+
+### Run the API Server
+
+The `market-simulator` binary serves the five API endpoints on `http://127.0.0.1:8080`:
+
+```bash
+cmake -B build
+cmake --build build
+./build/api/market-simulator              # Linux / macOS
+build\api\Debug\market-simulator.exe       # Windows (Visual Studio generator)
+```
+
+Pass a port as the first argument or set `SI_PORT` to use another one. To point the web app at it, set `VITE_MOCK_API=false` in `web/.env.development` and restart `npm run dev`; the dev server proxies `/api` to port 8080.
+
+> **Stub:** `run_simulation` (`gateway/src/run_simulation.cpp`) currently generates a random walk with placeholder statistics, like the web mock. The HTTP layer, config validation and job handling are real; the engine and agents replace the stub behind the same function.
 
 ### Pre-commit Hooks
 
