@@ -255,24 +255,51 @@ export interface CancelResponse {
 }
 
 // ---------------------------------------------------------------------------
-// Parameter schema (GET /api/schema)
-// The README lists what each entry describes but not the exact JSON shape;
-// this is the proposed shape, to be documented in the README.
+// Parameter schema (GET /api/schema), served from api/schema.json
 // ---------------------------------------------------------------------------
 
 export type ParamType = 'int' | 'float' | 'bool' | 'enum' | 'distribution';
 
+export type DistributionFamily = 'latency' | 'size' | 'depth';
+
+export interface Choice {
+  label: string;
+  value: number | string;
+}
+
 export interface ParamSpec {
-  path: string; // dotted path in SimConfig, e.g. "rules.taker_fee_bps"
+  path: string; // dotted path, relative to the config / population / distribution
+  label: string;
   type: ParamType;
   default: number | boolean | string | null;
+  group?: string; // top-level params: which form section
   min?: number;
   max?: number;
+  min_from?: string; // sibling field whose value is the minimum (uniform max >= min)
   unit?: string;
-  values?: string[]; // allowed values for enums and distribution kinds
+  choices?: Choice[]; // enums, or preset values for numbers
+  family?: DistributionFamily; // for type "distribution"
   description?: string;
 }
 
-export interface ApiSchema {
+export interface DistributionKindSpec {
+  kind: string;
+  label: string;
   params: ParamSpec[];
+}
+
+export interface AgentSpec {
+  type: AgentType;
+  label: string;
+  description?: string;
+  params: ParamSpec[]; // relative to population.params
+  default: Population;
+}
+
+export interface ApiSchema {
+  groups: { id: string; label: string }[];
+  params: ParamSpec[]; // top-level config fields
+  distributions: Record<DistributionFamily, DistributionKindSpec[]>;
+  population: ParamSpec[]; // fields every population has (count, latencies)
+  agents: AgentSpec[];
 }

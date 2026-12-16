@@ -1,0 +1,365 @@
+{
+  "groups": [
+    { "id": "simulation", "label": "Simulation" },
+    { "id": "market", "label": "Market" },
+    { "id": "rules", "label": "Rules" },
+    { "id": "engine", "label": "Engine" }
+  ],
+  "params": [
+    {
+      "path": "seed",
+      "label": "Seed",
+      "group": "simulation",
+      "type": "int",
+      "default": 42,
+      "min": 0,
+      "description": "Same seed and config give the same result"
+    },
+    {
+      "path": "horizon_ns",
+      "label": "Duration",
+      "group": "simulation",
+      "type": "int",
+      "default": 60000000000,
+      "min": 60000000000,
+      "max": 86400000000000,
+      "unit": "ns",
+      "choices": [
+        { "label": "1 min", "value": 60000000000 },
+        { "label": "5 min", "value": 300000000000 },
+        { "label": "15 min", "value": 900000000000 },
+        { "label": "1 h", "value": 3600000000000 },
+        { "label": "6 h", "value": 21600000000000 },
+        { "label": "24 h", "value": 86400000000000 }
+      ]
+    },
+    {
+      "path": "base_interval_ns",
+      "label": "Base candle",
+      "group": "simulation",
+      "type": "int",
+      "default": 100000000,
+      "min": 100000000,
+      "unit": "ns",
+      "choices": [
+        { "label": "100 ms", "value": 100000000 },
+        { "label": "1 s", "value": 1000000000 }
+      ],
+      "description": "Smallest candle the backend produces (a multiple of 100 ms, at most the duration); larger ones are built in the browser"
+    },
+    {
+      "path": "instrument.initial_price",
+      "label": "Initial price",
+      "group": "market",
+      "type": "int",
+      "default": 10000,
+      "min": 1,
+      "unit": "ticks"
+    },
+    {
+      "path": "instrument.tick_size",
+      "label": "Tick size",
+      "group": "market",
+      "type": "int",
+      "default": 1,
+      "min": 1
+    },
+    {
+      "path": "instrument.lot_size",
+      "label": "Lot size",
+      "group": "market",
+      "type": "int",
+      "default": 1,
+      "min": 1
+    },
+    {
+      "path": "instrument.price_band_ticks",
+      "label": "Price band",
+      "group": "market",
+      "type": "int",
+      "default": 5000,
+      "min": 1,
+      "unit": "ticks",
+      "description": "Orders further than this from the reference price are rejected"
+    },
+    {
+      "path": "fundamental.volatility_per_sec",
+      "label": "Volatility",
+      "group": "market",
+      "type": "float",
+      "default": 0.0002,
+      "min": 0,
+      "max": 0.01,
+      "unit": "/ s",
+      "description": "Per-second volatility of the hidden value V(t)"
+    },
+    {
+      "path": "fundamental.jump_rate_per_sec",
+      "label": "Jump rate",
+      "group": "market",
+      "type": "float",
+      "default": 0,
+      "min": 0,
+      "max": 10,
+      "unit": "/ s",
+      "description": "Average number of sudden jumps in V(t) per second"
+    },
+    {
+      "path": "fundamental.jump_size",
+      "label": "Jump size",
+      "group": "market",
+      "type": "float",
+      "default": 0,
+      "min": 0,
+      "unit": "ticks"
+    },
+    {
+      "path": "rules.allocation",
+      "label": "Allocation",
+      "group": "rules",
+      "type": "enum",
+      "default": "price_time",
+      "choices": [
+        { "label": "Price-time (FIFO)", "value": "price_time" },
+        { "label": "Pro-rata", "value": "pro_rata" }
+      ]
+    },
+    {
+      "path": "rules.maker_fee_bps",
+      "label": "Maker fee",
+      "group": "rules",
+      "type": "float",
+      "default": -0.2,
+      "min": -10,
+      "max": 10,
+      "unit": "bps",
+      "description": "Negative = rebate paid to makers"
+    },
+    {
+      "path": "rules.taker_fee_bps",
+      "label": "Taker fee",
+      "group": "rules",
+      "type": "float",
+      "default": 0.5,
+      "min": -10,
+      "max": 10,
+      "unit": "bps"
+    },
+    {
+      "path": "rules.post_only_enabled",
+      "label": "Post-only orders",
+      "group": "rules",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "path": "rules.market_order_protection_ticks",
+      "label": "Market order protection",
+      "group": "rules",
+      "type": "int",
+      "default": 50,
+      "min": 0,
+      "unit": "ticks",
+      "description": "Market orders don't fill further than this from the touch"
+    },
+    {
+      "path": "rules.self_trade_prevention",
+      "label": "Self-trade prevention",
+      "group": "rules",
+      "type": "enum",
+      "default": "cancel_oldest",
+      "choices": [
+        { "label": "None", "value": "none" },
+        { "label": "Cancel oldest", "value": "cancel_oldest" },
+        { "label": "Cancel newest", "value": "cancel_newest" },
+        { "label": "Cancel both", "value": "cancel_both" }
+      ]
+    },
+    {
+      "path": "engine.threading",
+      "label": "Threading",
+      "group": "engine",
+      "type": "enum",
+      "default": "A",
+      "choices": [
+        { "label": "A: monolithic, one thread", "value": "A" },
+        { "label": "B: pipelined, SPSC rings", "value": "B" },
+        { "label": "C: sharded engines", "value": "C" },
+        { "label": "D: shared book + mutex", "value": "D" }
+      ]
+    }
+  ],
+  "distributions": {
+    "latency": [
+      {
+        "kind": "lognormal",
+        "label": "Lognormal",
+        "params": [
+          { "path": "median_ns", "label": "Median", "type": "float", "default": 500000, "min": 1, "unit": "ns" },
+          { "path": "sigma", "label": "Sigma", "type": "float", "default": 0.5, "min": 0 }
+        ]
+      },
+      {
+        "kind": "uniform",
+        "label": "Uniform",
+        "params": [
+          { "path": "min_ns", "label": "Min", "type": "float", "default": 100000, "min": 0, "unit": "ns" },
+          { "path": "max_ns", "label": "Max", "type": "float", "default": 1000000, "min_from": "min_ns", "unit": "ns" }
+        ]
+      },
+      {
+        "kind": "constant",
+        "label": "Constant",
+        "params": [
+          { "path": "value_ns", "label": "Value", "type": "float", "default": 500000, "min": 0, "unit": "ns" }
+        ]
+      }
+    ],
+    "size": [
+      {
+        "kind": "lognormal",
+        "label": "Lognormal",
+        "params": [
+          { "path": "mu", "label": "Mu", "type": "float", "default": 3, "description": "Median size is e^mu lots" },
+          { "path": "sigma", "label": "Sigma", "type": "float", "default": 1, "min": 0 }
+        ]
+      },
+      {
+        "kind": "uniform",
+        "label": "Uniform",
+        "params": [
+          { "path": "min", "label": "Min", "type": "float", "default": 1, "min": 1, "unit": "lots" },
+          { "path": "max", "label": "Max", "type": "float", "default": 100, "min_from": "min", "unit": "lots" }
+        ]
+      },
+      {
+        "kind": "constant",
+        "label": "Constant",
+        "params": [{ "path": "value", "label": "Value", "type": "float", "default": 10, "min": 1, "unit": "lots" }]
+      }
+    ],
+    "depth": [
+      {
+        "kind": "geometric",
+        "label": "Geometric",
+        "params": [
+          {
+            "path": "p",
+            "label": "p",
+            "type": "float",
+            "default": 0.4,
+            "min": 0,
+            "max": 1,
+            "description": "Higher p quotes closer to the touch"
+          }
+        ]
+      },
+      {
+        "kind": "constant",
+        "label": "Constant",
+        "params": [{ "path": "value", "label": "Levels", "type": "float", "default": 0, "min": 0 }]
+      }
+    ]
+  },
+  "population": [
+    { "path": "count", "label": "Agents", "type": "int", "default": 10, "min": 0, "max": 100000 },
+    { "path": "feed_latency", "label": "Feed latency", "type": "distribution", "family": "latency", "default": null },
+    { "path": "order_latency", "label": "Order latency", "type": "distribution", "family": "latency", "default": null }
+  ],
+  "agents": [
+    {
+      "type": "noise",
+      "label": "Noise traders",
+      "description": "Random limit and market orders around the mid",
+      "params": [
+        { "path": "arrival_rate_per_sec", "label": "Arrival rate", "type": "float", "default": 5, "min": 0, "unit": "/ s" },
+        {
+          "path": "market_order_prob",
+          "label": "Market order share",
+          "type": "float",
+          "default": 0.3,
+          "min": 0,
+          "max": 1
+        },
+        { "path": "size_dist", "label": "Order size", "type": "distribution", "family": "size", "default": null },
+        { "path": "depth_dist", "label": "Depth", "type": "distribution", "family": "depth", "default": null }
+      ],
+      "default": {
+        "type": "noise",
+        "count": 200,
+        "params": {
+          "arrival_rate_per_sec": 5.0,
+          "market_order_prob": 0.3,
+          "size_dist": { "kind": "lognormal", "mu": 4.0, "sigma": 1.0 },
+          "depth_dist": { "kind": "geometric", "p": 0.4 }
+        },
+        "feed_latency": { "kind": "lognormal", "median_ns": 500000, "sigma": 0.8 },
+        "order_latency": { "kind": "lognormal", "median_ns": 300000, "sigma": 0.8 }
+      }
+    },
+    {
+      "type": "market_maker",
+      "label": "Market makers",
+      "description": "Quote both sides and skew quotes to manage inventory",
+      "params": [
+        { "path": "half_spread_ticks", "label": "Half spread", "type": "int", "default": 2, "min": 1, "unit": "ticks" },
+        { "path": "quote_size", "label": "Quote size", "type": "int", "default": 100, "min": 1, "unit": "lots" },
+        { "path": "refresh_ms", "label": "Refresh", "type": "int", "default": 50, "min": 1, "unit": "ms" },
+        { "path": "inventory_limit", "label": "Inventory limit", "type": "int", "default": 1000, "min": 0, "unit": "lots" },
+        { "path": "skew_factor", "label": "Skew factor", "type": "float", "default": 0.002, "min": 0 }
+      ],
+      "default": {
+        "type": "market_maker",
+        "count": 5,
+        "params": {
+          "half_spread_ticks": 2,
+          "quote_size": 100,
+          "refresh_ms": 50,
+          "inventory_limit": 1000,
+          "skew_factor": 0.002
+        },
+        "feed_latency": { "kind": "lognormal", "median_ns": 20000, "sigma": 0.5 },
+        "order_latency": { "kind": "lognormal", "median_ns": 15000, "sigma": 0.5 }
+      }
+    },
+    {
+      "type": "informed",
+      "label": "Informed traders",
+      "description": "Trade when their noisy, delayed view of V(t) differs enough from the price",
+      "params": [
+        { "path": "signal_noise", "label": "Signal noise", "type": "float", "default": 0.3, "min": 0 },
+        { "path": "signal_delay_ms", "label": "Signal delay", "type": "int", "default": 100, "min": 0, "unit": "ms" },
+        { "path": "threshold_ticks", "label": "Threshold", "type": "int", "default": 3, "min": 0, "unit": "ticks" },
+        { "path": "aggression", "label": "Aggression", "type": "float", "default": 0.5, "min": 0, "max": 1 }
+      ],
+      "default": {
+        "type": "informed",
+        "count": 10,
+        "params": { "signal_noise": 0.3, "signal_delay_ms": 100, "threshold_ticks": 3, "aggression": 0.5 },
+        "feed_latency": { "kind": "lognormal", "median_ns": 50000, "sigma": 0.6 },
+        "order_latency": { "kind": "lognormal", "median_ns": 30000, "sigma": 0.6 }
+      }
+    },
+    {
+      "type": "momentum",
+      "label": "Momentum traders",
+      "description": "Follow recent price moves",
+      "params": [
+        { "path": "lookback_ms", "label": "Lookback", "type": "int", "default": 500, "min": 1, "unit": "ms" },
+        { "path": "aggression", "label": "Aggression", "type": "float", "default": 0.3, "min": 0, "max": 1 },
+        { "path": "size_dist", "label": "Order size", "type": "distribution", "family": "size", "default": null }
+      ],
+      "default": {
+        "type": "momentum",
+        "count": 15,
+        "params": {
+          "lookback_ms": 500,
+          "aggression": 0.3,
+          "size_dist": { "kind": "lognormal", "mu": 3.0, "sigma": 0.8 }
+        },
+        "feed_latency": { "kind": "lognormal", "median_ns": 200000, "sigma": 0.7 },
+        "order_latency": { "kind": "lognormal", "median_ns": 150000, "sigma": 0.7 }
+      }
+    }
+  ]
+}
