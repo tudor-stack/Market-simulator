@@ -3,3 +3,9 @@ build/
 compile_commands.json
 *.o
 *.exe
+
+# IDEs
+.vs/
+out/
+.idea/
+cmake-build-*/

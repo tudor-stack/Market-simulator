@@ -4,6 +4,10 @@ import { defineConfig } from 'vitest/config'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  server: {
+    // With VITE_MOCK_API=false, /api goes to the C++ server (api/)
+    proxy: { '/api': 'http://127.0.0.1:8080' },
+  },
   test: {
     environment: 'node',
     // The API client needs an absolute base URL outside the browser
