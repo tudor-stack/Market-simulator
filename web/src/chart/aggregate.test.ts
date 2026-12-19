@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candles } from '../api/types';
-import { aggregate, availableIntervals } from './aggregate';
+import { aggregate, availableIntervals, sampleSeries } from './aggregate';
 
 const MS100 = 100e6;
 
@@ -58,5 +58,37 @@ describe('availableIntervals', () => {
 
   it('skips intervals that are not multiples of the base interval', () => {
     expect(labels(300e6, 60e9)).toEqual(['15s']);
+  });
+});
+
+describe('sampleSeries', () => {
+  const series = {
+    mid: [100, 101, 102, 103, 104],
+    fundamental: [99, 100, 101, 102, 103],
+    spread_ticks: [1, 2, 3, 2, 1],
+    depth_bid: [10, 20, 30, 40, 50],
+    depth_ask: [15, 25, 35, 45, 55],
+    imbalance: [0.1, -0.2, 0.3, -0.4, 0.5],
+  };
+
+  it('returns the series unchanged with factor 1', () => {
+    expect(sampleSeries(series, 1)).toEqual(series);
+  });
+
+  it('takes the value at the end of each interval', () => {
+    const s = sampleSeries(series, 2);
+    expect(s.mid).toEqual([101, 103, 104]);
+    expect(s.depth_ask).toEqual([25, 45, 55]);
+    expect(s.imbalance).toEqual([-0.2, -0.4, 0.5]);
+  });
+
+  it('lines up with the bars from aggregate()', () => {
+    const factor = 2;
+    expect(sampleSeries(series, factor).fundamental).toHaveLength(aggregate(candles, factor).length);
+  });
+
+  it('returns empty columns for an empty series', () => {
+    const empty = { mid: [], fundamental: [], spread_ticks: [], depth_bid: [], depth_ask: [], imbalance: [] };
+    expect(sampleSeries(empty, 10)).toEqual(empty);
   });
 });
