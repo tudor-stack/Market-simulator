@@ -4,38 +4,20 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <numbers>
-#include <random>
 #include <thread>
 #include <vector>
+
+#include "si/sim/fundamental.hpp"
+#include "si/sim/rng.hpp"
 
 namespace si::gateway {
 namespace {
 
-// std::mt19937_64 produces the same sequence on every standard library; the
-// std:: distributions do not, so uniform and normal are derived by hand to
-// keep results identical per seed on every platform.
-class Rng {
-public:
-    explicit Rng(std::uint64_t seed) : engine_(seed) {}
+namespace sim = si::sim;
 
-    double uniform() {  // [0, 1)
-        constexpr double scale = 1.0 / static_cast<double>(std::uint64_t{1} << 53U);
-        return static_cast<double>(engine_() >> 11U) * scale;
-    }
-
-    double normal() {  // Box-Muller
-        const double u = std::max(uniform(), 1e-300);
-        return std::sqrt(-2.0 * std::log(u)) * std::cos(2.0 * std::numbers::pi * uniform());
-    }
-
-    std::int64_t integer(std::int64_t min, std::int64_t max) {  // inclusive
-        return min + static_cast<std::int64_t>(uniform() * static_cast<double>(max - min + 1));
-    }
-
-private:
-    std::mt19937_64 engine_;
-};
+// Stream for everything the stub invents (trades, spread, depth, agent
+// summaries). V(t) has its own stream inside sim::FundamentalProcess.
+constexpr std::uint64_t kStubMarketStream = 2;
 
 LatencyHistogram fake_histogram(std::int64_t p50) {
     constexpr std::int64_t width = 10;
@@ -72,7 +54,7 @@ struct Accumulator {
     }
 };
 
-SimSummary make_summary(const SimConfig& config, const Accumulator& acc, Rng& rng) {
+SimSummary make_summary(const SimConfig& config, const Accumulator& acc, sim::Rng& rng) {
     const double n = std::max<double>(1.0, static_cast<double>(acc.buckets));
     const double avg_spread = acc.spread_sum / n;
 
@@ -123,7 +105,15 @@ std::optional<SimSummary> run_simulation(const SimConfig& config,
                                          const RunPace& pace) {
     using Clock = std::chrono::steady_clock;
 
-    Rng rng(config.seed);
+    sim::Rng rng(config.seed, kStubMarketStream);
+    sim::FundamentalProcess fundamental(
+        sim::FundamentalParams{
+            .initial_ticks = static_cast<double>(config.instrument.initial_price),
+            .volatility_per_sec = config.fundamental.volatility_per_sec,
+            .jump_rate_per_sec = config.fundamental.jump_rate_per_sec,
+            .jump_size_ticks = config.fundamental.jump_size,
+        },
+        config.seed);
     const std::int64_t total = config.horizon_ns / config.base_interval_ns;
     const double dt_sec = static_cast<double>(config.base_interval_ns) / 1e9;
     const auto initial = static_cast<double>(config.instrument.initial_price);
@@ -134,7 +124,6 @@ std::optional<SimSummary> run_simulation(const SimConfig& config,
         std::clamp(horizon_sec * pace.wall_ms_per_sim_second, pace.min_wall_ms, pace.max_wall_ms);
     const auto started = Clock::now();
 
-    double value = initial;  // V(t), fractional ticks
     double mid = initial;
     auto last_close = static_cast<std::int64_t>(initial);
     EngineCounters counters;
@@ -161,14 +150,11 @@ std::optional<SimSummary> run_simulation(const SimConfig& config,
                 return std::nullopt;
             }
 
-            // V(t): random walk plus occasional jumps
-            value += vol_ticks * rng.normal();
-            if (rng.uniform() < config.fundamental.jump_rate_per_sec * dt_sec) {
-                value += (rng.uniform() < 0.5 ? -1.0 : 1.0) * config.fundamental.jump_size;
-            }
+            // V(t) at the end of this bucket
+            const double value = fundamental.value_at((i + 1) * config.base_interval_ns);
 
             // Mid chases V with noise; trades print around the mid
-            const std::int64_t trades = rng.integer(0, 6);
+            const std::int64_t trades = rng.uniform_int(0, 6);
             Bucket b{};
             b.t = i * config.base_interval_ns;
             b.open = last_close;
@@ -180,7 +166,7 @@ std::optional<SimSummary> run_simulation(const SimConfig& config,
                 price = std::llround(mid);
                 b.high = std::max(b.high, price);
                 b.low = std::min(b.low, price);
-                b.volume += rng.integer(1, 200);
+                b.volume += rng.uniform_int(1, 200);
             }
             if (trades == 0) {
                 mid += 0.1 * (value - mid);
@@ -190,9 +176,9 @@ std::optional<SimSummary> run_simulation(const SimConfig& config,
             b.trades = trades;
             b.mid = std::llround(mid);
             b.fundamental = std::llround(value);
-            b.spread_ticks = rng.integer(1, 4);
-            b.depth_bid = rng.integer(200, 2'000);
-            b.depth_ask = rng.integer(200, 2'000);
+            b.spread_ticks = rng.uniform_int(1, 4);
+            b.depth_bid = rng.uniform_int(200, 2'000);
+            b.depth_ask = rng.uniform_int(200, 2'000);
             b.imbalance = static_cast<double>(b.depth_bid - b.depth_ask) /
                           static_cast<double>(b.depth_bid + b.depth_ask);
             last_close = price;

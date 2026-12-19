@@ -14,6 +14,7 @@ namespace {
 
 using nlohmann::json;
 namespace gw = si::gateway;
+namespace sim = si::sim;
 
 constexpr std::int64_t kMinHorizonNs = 60'000'000'000;      // 1 minute
 constexpr std::int64_t kMaxHorizonNs = 86'400'000'000'000;  // 24 hours
@@ -141,14 +142,17 @@ private:
 gw::LatencyDistribution parse_latency(const Reader& r) {
     const auto kind = r.choice<int>("kind", {{"lognormal", 0}, {"uniform", 1}, {"constant", 2}});
     switch (kind) {
-        case 0:
-            return gw::LognormalLatency{r.number("median_ns", 0), r.number("sigma", 0)};
+        case 0: {
+            // Read in field order; function arguments have no defined evaluation order
+            const double median = r.number("median_ns", 1);
+            return sim::Lognormal::from_median(median, r.number("sigma", 0));
+        }
         case 1: {
             const double min = r.number("min_ns", 0);
-            return gw::UniformLatency{min, r.number("max_ns", min)};
+            return sim::Uniform{min, r.number("max_ns", min)};
         }
         default:
-            return gw::ConstantLatency{r.number("value_ns", 0)};
+            return sim::Constant{r.number("value_ns", 0)};
     }
 }
 
@@ -156,22 +160,22 @@ gw::SizeDistribution parse_size(const Reader& r) {
     const auto kind = r.choice<int>("kind", {{"lognormal", 0}, {"uniform", 1}, {"constant", 2}});
     switch (kind) {
         case 0:
-            return gw::LognormalSize{r.number("mu"), r.number("sigma", 0)};
+            return sim::Lognormal{r.number("mu"), r.number("sigma", 0)};
         case 1: {
             const double min = r.number("min", 1);
-            return gw::UniformSize{min, r.number("max", min)};
+            return sim::Uniform{min, r.number("max", min)};
         }
         default:
-            return gw::ConstantSize{r.number("value", 1)};
+            return sim::Constant{r.number("value", 1)};
     }
 }
 
 gw::DepthDistribution parse_depth(const Reader& r) {
     const auto kind = r.choice<int>("kind", {{"geometric", 0}, {"constant", 1}});
     if (kind == 0) {
-        return gw::GeometricDepth{r.number("p", 0, 1)};
+        return sim::Geometric{r.number("p", 0, 1)};
     }
-    return gw::ConstantDepth{r.number("value", 0)};
+    return sim::Constant{r.number("value", 0)};
 }
 
 gw::StrategyParams parse_params(gw::AgentType type, const Reader& p) {

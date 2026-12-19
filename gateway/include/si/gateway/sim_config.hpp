@@ -7,43 +7,17 @@
 #include <variant>
 #include <vector>
 
+#include "si/sim/distribution.hpp"
+
 namespace si::gateway {
 
 // --- Distributions -----------------------------------------------------------
+// The config's distributions are sim::Distribution values; the API layer
+// converts each JSON kind on parse (latency lognormal is given by its median).
 
-struct LognormalLatency {
-    double median_ns;
-    double sigma;
-};
-struct UniformLatency {
-    double min_ns;
-    double max_ns;
-};
-struct ConstantLatency {
-    double value_ns;
-};
-using LatencyDistribution = std::variant<LognormalLatency, UniformLatency, ConstantLatency>;
-
-struct LognormalSize {
-    double mu;
-    double sigma;
-};
-struct UniformSize {
-    double min;
-    double max;
-};
-struct ConstantSize {
-    double value;
-};
-using SizeDistribution = std::variant<LognormalSize, UniformSize, ConstantSize>;
-
-struct GeometricDepth {
-    double p;
-};
-struct ConstantDepth {
-    double value;
-};
-using DepthDistribution = std::variant<GeometricDepth, ConstantDepth>;
+using LatencyDistribution = sim::Distribution;  // ns
+using SizeDistribution = sim::Distribution;     // lots
+using DepthDistribution = sim::Distribution;    // levels from the touch
 
 // --- Market ------------------------------------------------------------------
 

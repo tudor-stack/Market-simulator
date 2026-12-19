@@ -2,6 +2,8 @@
 #include <httplib.h>
 
 #include <chrono>
+#include <cmath>
+#include <cstdint>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <thread>
@@ -9,6 +11,7 @@
 #include "si/api/config_json.hpp"
 #include "si/api/job_registry.hpp"
 #include "si/api/server.hpp"
+#include "si/sim/fundamental.hpp"
 
 using nlohmann::json;
 
@@ -143,6 +146,26 @@ TEST(ConfigJson, RequiresAtLeastOneAgent) {
     expect_invalid(body, "populations", "required");
 }
 
+TEST(ConfigJson, DistributionsBecomeSimDistributions) {
+    const auto config = si::api::parse_config(example_config());
+    const auto& noise = config.populations[0];
+
+    // Latency lognormal is given by its median: mu = ln(median)
+    const auto& feed = std::get<si::sim::Lognormal>(noise.feed_latency);
+    EXPECT_NEAR(feed.mu, std::log(500'000.0), 1e-12);
+    EXPECT_DOUBLE_EQ(feed.sigma, 0.8);
+
+    const auto& params = std::get<si::gateway::NoiseParams>(noise.params);
+    EXPECT_DOUBLE_EQ(std::get<si::sim::Lognormal>(params.size_dist).mu, 4.0);
+    EXPECT_DOUBLE_EQ(std::get<si::sim::Geometric>(params.depth_dist).p, 0.4);
+}
+
+TEST(ConfigJson, RejectsNonPositiveLatencyMedian) {
+    json body = example_config();
+    body["populations"][0]["feed_latency"]["median_ns"] = 0;
+    expect_invalid(body, "populations[0].feed_latency.median_ns", "out_of_range");
+}
+
 // --- Job registry ------------------------------------------------------------
 
 TEST(JobRegistry, RunsToCompletionAndSlicesResults) {
@@ -180,6 +203,30 @@ TEST(JobRegistry, SameSeedSameCandles) {
     const json rb = *jobs.result(b, 0);
     EXPECT_EQ(ra["candles"], rb["candles"]);
     EXPECT_EQ(ra["config_hash"], rb["config_hash"]);
+}
+
+TEST(JobRegistry, FundamentalSeriesComesFromSim) {
+    si::api::JobRegistry jobs(kInstant);
+    json body = example_config();
+    body["fundamental"]["jump_rate_per_sec"] = 0.5;
+    body["fundamental"]["jump_size"] = 20;
+    const auto config = si::api::parse_config(body);
+    const auto id = jobs.submit(config, body);
+    ASSERT_TRUE(eventually([&] { return jobs.status(id)->at("status") == "completed"; }));
+
+    // Same seed and parameters: the stub's V(t) is sim::FundamentalProcess
+    si::sim::FundamentalProcess expected({.initial_ticks = 10'000,
+                                          .volatility_per_sec = 0.0002,
+                                          .jump_rate_per_sec = 0.5,
+                                          .jump_size_ticks = 20},
+                                         config.seed);
+    const json fundamental = (*jobs.result(id, 0))["series"]["fundamental"];
+    ASSERT_EQ(fundamental.size(), 600U);
+    for (std::size_t i = 0; i < fundamental.size(); ++i) {
+        const auto t = static_cast<std::int64_t>(i + 1) * config.base_interval_ns;
+        ASSERT_EQ(fundamental[i].get<std::int64_t>(), std::llround(expected.value_at(t)))
+            << "bucket " << i;
+    }
 }
 
 TEST(JobRegistry, CancelDiscardsResult) {
