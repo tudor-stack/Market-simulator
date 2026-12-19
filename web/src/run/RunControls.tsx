@@ -4,6 +4,7 @@ interface Props {
   phase: RunPhase;
   progress: number;
   error: string | null;
+  canRun?: boolean;
   onRun: () => void;
   onCancel: () => void;
 }
@@ -18,13 +19,13 @@ const LABELS: Record<RunPhase, string> = {
   cancelled: 'Cancelled',
 };
 
-export function RunControls({ phase, progress, error, onRun, onCancel }: Props) {
+export function RunControls({ phase, progress, error, canRun = true, onRun, onCancel }: Props) {
   const active = isActive(phase);
   const showProgress = phase === 'queued' || phase === 'running';
 
   return (
     <div className="run-controls">
-      <button className="primary" onClick={onRun} disabled={active}>
+      <button className="primary" onClick={onRun} disabled={active || !canRun}>
         Run
       </button>
       <button onClick={onCancel} disabled={!active}>
