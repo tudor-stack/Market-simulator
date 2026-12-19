@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { SimConfig } from './api/types';
-import { aggregate, availableIntervals } from './chart/aggregate';
-import { CandleChart } from './chart/CandleChart';
+import { aggregate, availableIntervals, sampleSeries } from './chart/aggregate';
+import { CandleChart, type Overlays } from './chart/CandleChart';
+import { OverlayToggles } from './chart/OverlayToggles';
 import { ConfigForm } from './config/ConfigForm';
 import { toRunConfig, validateConfig } from './config/validate';
 import { defaultConfig } from './defaultConfig';
@@ -21,6 +22,7 @@ function App() {
   // seed), so the form's fields remount and show the new values
   const [formKey, setFormKey] = useState(0);
   const [intervalNs, setIntervalNs] = useState(1e9);
+  const [overlays, setOverlays] = useState<Overlays>({ fundamental: true, mid: false, liquidity: true });
 
   const errors = useMemo(() => validateConfig(config), [config]);
   const valid = Object.keys(errors).length === 0;
@@ -39,11 +41,9 @@ function App() {
   // Fall back to the smallest interval if the chosen one doesn't fit this run
   const shownInterval = intervals.some((iv) => iv.ns === intervalNs) ? intervalNs : intervals[0].ns;
 
-  const bars = useMemo(
-    () =>
-      result ? aggregate(result.candles, shownInterval / result.meta.base_interval_ns) : [],
-    [result, shownInterval],
-  );
+  const factor = result ? shownInterval / result.meta.base_interval_ns : 1;
+  const bars = useMemo(() => (result ? aggregate(result.candles, factor) : []), [result, factor]);
+  const series = useMemo(() => (result ? sampleSeries(result.series, factor) : null), [result, factor]);
 
   return (
     <main className="app">
@@ -69,21 +69,26 @@ function App() {
           onCancel={run.cancel}
         />
 
-        <div className="toolbar" role="group" aria-label="Candle interval">
-          {intervals.map((iv) => (
-            <button
-              key={iv.ns}
-              className={iv.ns === shownInterval ? 'active' : undefined}
-              onClick={() => setIntervalNs(iv.ns)}
-            >
-              {iv.label}
-            </button>
-          ))}
+        <div className="chart-toolbar">
+          <div className="toolbar" role="group" aria-label="Candle interval">
+            {intervals.map((iv) => (
+              <button
+                key={iv.ns}
+                className={iv.ns === shownInterval ? 'active' : undefined}
+                onClick={() => setIntervalNs(iv.ns)}
+              >
+                {iv.label}
+              </button>
+            ))}
+          </div>
+          <OverlayToggles value={overlays} onChange={setOverlays} />
         </div>
 
-        {result ? (
+        {result && series ? (
           <CandleChart
             bars={bars}
+            series={series}
+            overlays={overlays}
             intervalNs={shownInterval}
             priceScale={result.meta.price_scale}
             tickSize={result.meta.tick_size}

@@ -1,4 +1,4 @@
-import type { Candles } from '../api/types';
+import type { Candles, Series } from '../api/types';
 
 export interface Bar {
   t: number; // bucket start, ns since sim start
@@ -56,4 +56,25 @@ export function aggregate(candles: Candles, factor: number): Bar[] {
     bars.push({ t: candles.t[start], o: candles.o[start], h, l, c: candles.c[end - 1], v, n });
   }
   return bars;
+}
+
+// Samples every series at the end of each interval, so index i lines up with
+// bar i from aggregate(). The last interval may be partial while running.
+export function sampleSeries(series: Series, factor: number): Series {
+  const count = series.mid.length;
+  const pick = (column: number[]) => {
+    const out: number[] = [];
+    for (let start = 0; start < count; start += factor) {
+      out.push(column[Math.min(start + factor, count) - 1]);
+    }
+    return out;
+  };
+  return {
+    mid: pick(series.mid),
+    fundamental: pick(series.fundamental),
+    spread_ticks: pick(series.spread_ticks),
+    depth_bid: pick(series.depth_bid),
+    depth_ask: pick(series.depth_ask),
+    imbalance: pick(series.imbalance),
+  };
 }
