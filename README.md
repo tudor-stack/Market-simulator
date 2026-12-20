@@ -189,13 +189,18 @@ Returns the definition of every configurable parameter: type, min, max, default,
 
 Covers: instrument settings, fundamental parameters, market rules, per-population-type strategy parameters, latency distribution options, and simulation settings (horizon, base interval, threading config).
 
+The schema lives in [`api/schema.json`](api/schema.json). The server embeds it at build time and the mock backend imports the same file, so they can't drift apart. `tests/schema_test.cpp` checks it against the config parser: every default is accepted, every `min`/`max` and choice is accepted, and values just outside them are rejected on the same field.
+
 #### Response body
 
 ```jsonc
 {
-  "params": [
+  "groups": [{ "id": "rules", "label": "Rules" }],    // form sections, in order
+  "params": [                                         // top-level config fields
     {
       "path": "rules.taker_fee_bps",   // dotted path in the config
+      "label": "Taker fee",
+      "group": "rules",
       "type": "float",                 // "int" | "float" | "bool" | "enum" | "distribution"
       "default": 0.5,
       "min": -10,
@@ -205,15 +210,46 @@ Covers: instrument settings, fundamental parameters, market rules, per-populatio
     },
     {
       "path": "rules.allocation",
+      "label": "Allocation",
+      "group": "rules",
       "type": "enum",
       "default": "price_time",
-      "values": ["price_time", "pro_rata"]
+      "choices": [
+        { "label": "Price-time (FIFO)", "value": "price_time" },
+        { "label": "Pro-rata", "value": "pro_rata" }
+      ]
+    }
+  ],
+  "distributions": {                  // per family: "latency" | "size" | "depth"
+    "latency": [
+      {
+        "kind": "uniform",
+        "label": "Uniform",
+        "params": [
+          { "path": "min_ns", "label": "Min", "type": "float", "default": 100000, "min": 0, "unit": "ns" },
+          { "path": "max_ns", "label": "Max", "type": "float", "default": 1000000, "min_from": "min_ns", "unit": "ns" }
+        ]
+      }
+    ]
+  },
+  "population": [                     // fields every population has
+    { "path": "count", "label": "Agents", "type": "int", "default": 10, "min": 0, "max": 100000 },
+    { "path": "feed_latency", "label": "Feed latency", "type": "distribution", "family": "latency", "default": null }
+  ],
+  "agents": [
+    {
+      "type": "market_maker",
+      "label": "Market makers",
+      "params": [                     // paths relative to population.params
+        { "path": "quote_size", "label": "Quote size", "type": "int", "default": 100, "min": 1, "unit": "lots" }
+      ],
+      "default": { "type": "market_maker", "count": 5, "params": { "...": "..." } }
     }
   ]
 }
 ```
 
-`min`, `max`, `unit`, `values` and `description` are optional. For `enum`, `values` lists the allowed values; for `distribution`, it lists the allowed `kind`s.
+`min`, `max`, `unit`, `choices` and `description` are optional. For `enum`, `choices` lists the allowed values; on a number it lists preset values (`horizon_ns`, `base_interval_ns`). `min_from` names a sibling field whose value is the minimum. A `distribution` field takes any kind of its `family`. Each agent's `default` is the population a new one starts from; all defaults together give the example request body below.
 
 ### 2. `POST /api/simulations` — submit a run
 

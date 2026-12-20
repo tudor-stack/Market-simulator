@@ -26,12 +26,22 @@ set_target_properties(httplib PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "$
 
 find_package(Threads REQUIRED)
 
+# GET /api/schema serves api/schema.json, compiled into the binary as bytes
+# (MSVC limits the length of a single string literal). The web mock imports
+# the same file, so both always describe the same parameters.
+set(SI_SCHEMA_FILE ${CMAKE_CURRENT_SOURCE_DIR}/schema.json)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SI_SCHEMA_FILE})
+file(READ ${SI_SCHEMA_FILE} SI_SCHEMA_HEX HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," SI_SCHEMA_BYTES "${SI_SCHEMA_HEX}")
+configure_file(src/schema_data.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/schema_data.cpp @ONLY)
+
 si_add_module(api
     SOURCES
         src/config_json.cpp
         src/job_registry.cpp
         src/result_json.cpp
         src/server.cpp
+        ${CMAKE_CURRENT_BINARY_DIR}/schema_data.cpp
     DEPS si::gateway nlohmann_json::nlohmann_json httplib::httplib Threads::Threads)
 
 add_executable(market-simulator src/main.cpp)

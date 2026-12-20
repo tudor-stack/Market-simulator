@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
-import type { SimConfig } from './api/types';
+import { useEffect, useMemo, useState } from 'react';
+import { getSchema } from './api/client';
+import type { ApiSchema, SimConfig } from './api/types';
 import { aggregate, availableIntervals, sampleSeries } from './chart/aggregate';
 import { CandleChart, type Overlays } from './chart/CandleChart';
 import { OverlayToggles } from './chart/OverlayToggles';
-import { ConfigForm } from './config/ConfigForm';
-import { toRunConfig, validateConfig } from './config/validate';
+import { SchemaForm } from './config/SchemaForm';
+import { configFromSchema, toRunConfig, validateConfig, type ConfigErrors } from './config/schema';
 import { defaultConfig } from './defaultConfig';
 import { ResultsPanels } from './results/ResultsPanels';
 import { RunControls } from './run/RunControls';
@@ -17,15 +18,32 @@ function randomSeed(): number {
 
 function App() {
   const run = useSimulationRun();
+  const [schema, setSchema] = useState<ApiSchema | null>(null);
+  const [schemaError, setSchemaError] = useState<string | null>(null);
   const [config, setConfig] = useState<SimConfig>(defaultConfig);
-  // Bumped when the config changes from outside the form (reset, random
-  // seed), so the form's fields remount and show the new values
+  // Bumped when values the fields show are replaced (reset, random seed,
+  // populations added or removed, a new distribution kind), so they remount
   const [formKey, setFormKey] = useState(0);
   const [intervalNs, setIntervalNs] = useState(1e9);
   const [overlays, setOverlays] = useState<Overlays>({ fundamental: true, mid: false, liquidity: true });
 
-  const errors = useMemo(() => validateConfig(config), [config]);
-  const valid = Object.keys(errors).length === 0;
+  useEffect(() => {
+    getSchema()
+      .then((s) => {
+        setSchema(s);
+        setConfig(configFromSchema(s));
+        setFormKey((k) => k + 1);
+      })
+      .catch((e: unknown) => setSchemaError(e instanceof Error ? e.message : String(e)));
+  }, []);
+
+  const localErrors = useMemo(() => (schema ? validateConfig(schema, config) : {}), [schema, config]);
+  const valid = schema !== null && Object.keys(localErrors).length === 0;
+  // A field the server rejected stays marked until the next run
+  const errors: ConfigErrors =
+    run.errorField && run.error && !localErrors[run.errorField]
+      ? { ...localErrors, [run.errorField]: run.error.replace(`${run.errorField}: `, '') }
+      : localErrors;
   const active = isActive(run.phase);
 
   const replaceConfig = (next: SimConfig) => {
@@ -48,22 +66,30 @@ function App() {
   return (
     <main className="app">
       <aside className="sidebar">
-        <ConfigForm
-          key={formKey}
-          config={config}
-          errors={errors}
-          disabled={active}
-          onChange={setConfig}
-          onRandomSeed={() => replaceConfig({ ...config, seed: randomSeed() })}
-          onReset={() => replaceConfig(defaultConfig)}
-        />
+        {schema ? (
+          <SchemaForm
+            key={formKey}
+            schema={schema}
+            config={config}
+            errors={errors}
+            disabled={active}
+            onChange={setConfig}
+            onReplace={replaceConfig}
+            onRandomSeed={() => replaceConfig({ ...config, seed: randomSeed() })}
+            onReset={() => replaceConfig(configFromSchema(schema))}
+          />
+        ) : (
+          <p className={schemaError ? 'field-error' : 'field-hint'}>
+            {schemaError ? `Could not load parameters: ${schemaError}` : 'Loading parameters...'}
+          </p>
+        )}
       </aside>
 
       <div className="content">
         <RunControls
           phase={run.phase}
           progress={run.progress}
-          error={run.error ?? (valid ? null : 'Fix the highlighted fields to run')}
+          error={run.error ?? (valid || !schema ? null : 'Fix the highlighted fields to run')}
           canRun={valid}
           onRun={() => run.start(toRunConfig(config))}
           onCancel={run.cancel}

@@ -225,57 +225,8 @@ json error_json(const std::string& code, const std::string& message, const std::
 }
 
 json schema_json() {
-    const json latency_kinds = {"lognormal", "uniform", "constant"};
-    const auto param = [](const std::string& path, const std::string& type, json default_value) {
-        return json{{"path", path}, {"type", type}, {"default", std::move(default_value)}};
-    };
-    const auto range = [&](const std::string& path,
-                           const std::string& type,
-                           json default_value,
-                           double min,
-                           double max,
-                           const std::string& unit = "") {
-        json p = param(path, type, std::move(default_value));
-        p["min"] = min;
-        p["max"] = max;
-        if (!unit.empty()) {
-            p["unit"] = unit;
-        }
-        return p;
-    };
-    const auto options =
-        [&](const std::string& path, const std::string& type, json default_value, json values) {
-            json p = param(path, type, std::move(default_value));
-            p["values"] = std::move(values);
-            return p;
-        };
-
-    json params = json::array({
-        range("seed", "int", 42, 0, 9007199254740991.0),
-        range("horizon_ns", "int", 60'000'000'000, 60e9, 86'400e9, "ns"),
-        range("base_interval_ns", "int", 100'000'000, 100e6, 86'400e9, "ns"),
-        range("instrument.tick_size", "int", 1, 1, 1e9),
-        range("instrument.initial_price", "int", 10'000, 1, 1e12, "ticks"),
-        range("instrument.lot_size", "int", 1, 1, 1e9),
-        range("instrument.price_band_ticks", "int", 5'000, 1, 1e12, "ticks"),
-        range("fundamental.volatility_per_sec", "float", 0.0002, 0, 0.01),
-        range("fundamental.jump_rate_per_sec", "float", 0, 0, 10),
-        range("fundamental.jump_size", "float", 0, 0, 1e9, "ticks"),
-        options("rules.allocation", "enum", "price_time", {"price_time", "pro_rata"}),
-        range("rules.maker_fee_bps", "float", -0.2, -10, 10, "bps"),
-        range("rules.taker_fee_bps", "float", 0.5, -10, 10, "bps"),
-        param("rules.post_only_enabled", "bool", true),
-        range("rules.market_order_protection_ticks", "int", 50, 0, 1e12, "ticks"),
-        options("rules.self_trade_prevention",
-                "enum",
-                "cancel_oldest",
-                {"none", "cancel_oldest", "cancel_newest", "cancel_both"}),
-        range("populations[].count", "int", 10, 0, 100'000),
-        options("populations[].feed_latency", "distribution", nullptr, latency_kinds),
-        options("populations[].order_latency", "distribution", nullptr, latency_kinds),
-        options("engine.threading", "enum", "A", {"A", "B", "C", "D"}),
-    });
-    return {{"params", params}};
+    static const json schema = json::parse(schema_text());
+    return schema;
 }
 
 }  // namespace si::api
