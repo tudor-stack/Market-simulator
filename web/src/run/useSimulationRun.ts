@@ -22,6 +22,8 @@ export interface RunState {
   progress: number; // 0..1
   result: SimResult | null; // latest partial or final result
   error: string | null;
+  // Config field the server rejected, e.g. "populations[1].params.quote_size"
+  errorField: string | null;
 }
 
 const initialState: RunState = {
@@ -30,6 +32,7 @@ const initialState: RunState = {
   progress: 0,
   result: null,
   error: null,
+  errorField: null,
 };
 
 export function isActive(phase: RunPhase): boolean {
@@ -108,7 +111,8 @@ export function useSimulationRun() {
         await sleep(STATUS_POLL_MS);
       }
     } catch (e) {
-      update({ phase: 'failed', error: message(e) });
+      const errorField = e instanceof ApiError ? (e.field ?? null) : null;
+      update({ phase: 'failed', error: message(e), errorField });
     }
   }, []);
 

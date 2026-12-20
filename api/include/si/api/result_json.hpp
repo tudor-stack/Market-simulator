@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "si/gateway/sim_config.hpp"
@@ -45,6 +46,8 @@ nlohmann::json result_json(const ResultView& r);
 nlohmann::json error_json(const std::string& code,
                           const std::string& message,
                           const std::string& field = "");
+// GET /api/schema: the contents of api/schema.json
 nlohmann::json schema_json();
+std::string_view schema_text();
 
 }  // namespace si::api
