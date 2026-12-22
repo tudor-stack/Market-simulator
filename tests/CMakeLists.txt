@@ -25,6 +25,7 @@ target_link_libraries(api_tests PRIVATE GTest::gtest_main si::api)
 
 add_executable(sim_tests
     sim_test.cpp
+    agents_test.cpp
 )
 
 target_link_libraries(sim_tests PRIVATE GTest::gtest_main si::sim)

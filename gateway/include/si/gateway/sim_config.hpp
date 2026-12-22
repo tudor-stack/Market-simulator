@@ -4,9 +4,9 @@
 // described in the README. Times are nanoseconds, prices are integer ticks.
 
 #include <cstdint>
-#include <variant>
 #include <vector>
 
+#include "si/sim/agents/params.hpp"
 #include "si/sim/distribution.hpp"
 
 namespace si::gateway {
@@ -50,35 +50,12 @@ struct Rules {
 
 enum class AgentType : std::uint8_t { Noise, MarketMaker, Informed, Momentum };
 
-struct NoiseParams {
-    double arrival_rate_per_sec;
-    double market_order_prob;
-    SizeDistribution size_dist;
-    DepthDistribution depth_dist;
-};
-
-struct MarketMakerParams {
-    std::int64_t half_spread_ticks;
-    std::int64_t quote_size;
-    std::int64_t refresh_ms;
-    std::int64_t inventory_limit;
-    double skew_factor;
-};
-
-struct InformedParams {
-    double signal_noise;
-    std::int64_t signal_delay_ms;
-    std::int64_t threshold_ticks;
-    double aggression;
-};
-
-struct MomentumParams {
-    std::int64_t lookback_ms;
-    double aggression;
-    SizeDistribution size_dist;
-};
-
-using StrategyParams = std::variant<NoiseParams, MarketMakerParams, InformedParams, MomentumParams>;
+// Strategy parameters live with the agents in sim
+using NoiseParams = sim::NoiseParams;
+using MarketMakerParams = sim::MarketMakerParams;
+using InformedParams = sim::InformedParams;
+using MomentumParams = sim::MomentumParams;
+using StrategyParams = sim::StrategyParams;
 
 struct Population {
     AgentType type;
