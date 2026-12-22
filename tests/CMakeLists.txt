@@ -35,8 +35,15 @@ add_executable(bench_tests
 
 target_link_libraries(bench_tests PRIVATE GTest::gtest_main si::bench)
 
+add_executable(analytics_tests
+    analytics_test.cpp
+)
+
+target_link_libraries(analytics_tests PRIVATE GTest::gtest_main si::analytics)
+
 include(GoogleTest)
 gtest_discover_tests(engine_tests)
 gtest_discover_tests(api_tests)
 gtest_discover_tests(sim_tests)
 gtest_discover_tests(bench_tests)
+gtest_discover_tests(analytics_tests)
