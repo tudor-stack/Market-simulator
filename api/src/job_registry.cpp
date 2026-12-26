@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <cstdint>
 #include <exception>
 #include <iomanip>
@@ -172,7 +171,6 @@ void JobRegistry::work() {
             continue;  // cancelled
         }
 
-        const auto started = std::chrono::steady_clock::now();
         std::optional<gw::SimSummary> summary;
         // An exception that leaves the thread would end the whole server
         try {
@@ -185,7 +183,6 @@ void JobRegistry::work() {
             fail(*job, "unknown error");
             continue;
         }
-        const auto elapsed = std::chrono::steady_clock::now() - started;
 
         if (!summary) {
             const std::scoped_lock lock(job->mutex);
@@ -194,8 +191,9 @@ void JobRegistry::work() {
             continue;
         }
         const std::scoped_lock lock(job->mutex);
+        // Simulation time only: pacing waits are not part of the run
+        job->wall_ms = summary->compute_ns / 1'000'000;
         job->summary = std::move(summary);
-        job->wall_ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
         job->progress = 1;
         job->state = RunState::Completed;
     }

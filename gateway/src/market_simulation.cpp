@@ -5,6 +5,8 @@
 #include <iterator>
 #include <stdexcept>
 
+#include "si/bench/tsc_clock.hpp"
+
 namespace si::gateway {
 
 namespace {
@@ -21,6 +23,37 @@ constexpr std::int64_t kMaxLatencyNs = 86'400'000'000'000;  // 24 h, the longest
 
 std::int64_t draw_latency(const sim::Distribution& dist, sim::Rng& rng) {
     return sim::sample_int(dist, rng, 0, kMaxLatencyNs);
+}
+
+// Calibrated once per process (takes ~20 ms)
+const bench::TscClock& clock() {
+    static const bench::TscClock instance;
+    return instance;
+}
+
+// Bar chart range: 40 equal buckets up to a bit past p99
+constexpr std::size_t kChartBuckets = 40;
+
+LatencyHistogram report(const bench::LatencyHistogram& h) {
+    if (h.count() == 0) {
+        return LatencyHistogram{};
+    }
+    const bench::LatencySummary s = h.summary();
+    const std::uint64_t width =
+        std::max<std::uint64_t>(1, (s.p99 * 5 / 4 + kChartBuckets - 1) / kChartBuckets);
+    LatencyHistogram out{
+        .p50 = static_cast<std::int64_t>(s.p50),
+        .p90 = static_cast<std::int64_t>(s.p90),
+        .p99 = static_cast<std::int64_t>(s.p99),
+        .p999 = static_cast<std::int64_t>(s.p999),
+        .max = static_cast<std::int64_t>(s.max),
+        .bucket_width_ns = static_cast<std::int64_t>(width),
+        .buckets = {},
+    };
+    for (const std::uint64_t c : h.linear_buckets(width, kChartBuckets)) {
+        out.buckets.push_back(static_cast<std::int64_t>(c));
+    }
+    return out;
 }
 
 // Nearest-rank percentile of a sorted vector
@@ -260,7 +293,25 @@ void MarketSimulation::execute(std::int64_t now, const sim::Command& command) {
     }
 
     book_events_.clear();
+    const std::uint64_t started = bench::TscClock::now();
     book_.execute(now, command, book_events_);
+    const std::uint64_t ns = clock().elapsed_ns(started, bench::TscClock::now());
+
+    engine_ns_ += static_cast<std::int64_t>(ns);
+    latency_.overall.record(ns);
+    switch (command.type) {
+        case sim::CommandType::Cancel:
+            latency_.cancel.record(ns);
+            break;
+        case sim::CommandType::Limit:
+            (book_events_.prints.empty() ? latency_.limit_resting : latency_.limit_crossing)
+                .record(ns);
+            break;
+        case sim::CommandType::Ioc:
+        case sim::CommandType::Market:
+            latency_.limit_crossing.record(ns);
+            break;
+    }
 
     // Trades first, against the book as it was before them
     for (const sim::Print& print : book_events_.prints) {
@@ -452,8 +503,14 @@ SimSummary MarketSimulation::summary() {
         });
     }
 
-    // Engine latency is measured once the engine exists (#50); empty until then
-    summary.latency = EngineLatency{};
+    summary.latency = EngineLatency{
+        .overall = report(latency_.overall),
+        .limit_resting = report(latency_.limit_resting),
+        .limit_crossing = report(latency_.limit_crossing),
+        .cancel = report(latency_.cancel),
+        .modify = report(latency_.modify),
+    };
+    summary.engine_ns = engine_ns_;
     return summary;
 }
 

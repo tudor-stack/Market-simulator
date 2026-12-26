@@ -59,9 +59,9 @@ json histogram_json(const gw::LatencyHistogram& h) {
             {"buckets", h.buckets}};
 }
 
-// Latency is only known at the end in the stub; zeros until then
+// Latency is reported when the run completes; empty until then
 json latency_json(const gw::SimSummary* summary) {
-    const gw::LatencyHistogram empty{0, 0, 0, 0, 0, 10, {}};
+    const gw::LatencyHistogram empty{};
     const auto pick = [&](const gw::LatencyHistogram gw::EngineLatency::*field) {
         return histogram_json((summary != nullptr) ? summary->latency.*field : empty);
     };
@@ -164,9 +164,11 @@ json result_json(const ResultView& r) {
     const std::size_t from = r.from;
     const auto& counters = r.counters;
 
+    // Commands per second of book processing time (the note: engine-internal only)
     std::optional<std::int64_t> throughput;
-    if (r.wall_ms && *r.wall_ms > 0) {
-        throughput = counters.total() * 1000 / *r.wall_ms;
+    if (r.summary != nullptr && r.summary->engine_ns > 0) {
+        throughput = static_cast<std::int64_t>(static_cast<double>(counters.total()) * 1e9 /
+                                               static_cast<double>(r.summary->engine_ns));
     }
 
     return {

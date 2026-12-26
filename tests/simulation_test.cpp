@@ -206,4 +206,41 @@ TEST(MarketSimulation, ResultsAreConsistent) {
     EXPECT_LT(r.summary.agents[1].fees_paid, 0.0);
 }
 
+std::int64_t samples(const LatencyHistogram& h) {
+    std::int64_t n = 0;
+    for (const std::int64_t c : h.buckets) {
+        n += c;
+    }
+    return n;
+}
+
+TEST(MarketSimulation, MeasuresEveryBookCommand) {
+    const RunResult r = run(make_config(5));
+    const EngineLatency& l = r.summary.latency;
+    const EngineCounters& c = r.counters.back();
+
+    // Every command is in the overall histogram and in exactly one per-type one
+    EXPECT_EQ(samples(l.overall), c.total());
+    EXPECT_EQ(samples(l.cancel), c.cancels);
+    EXPECT_EQ(samples(l.limit_resting) + samples(l.limit_crossing), c.orders);
+    EXPECT_GT(samples(l.limit_resting), 0);
+    EXPECT_GT(samples(l.limit_crossing), 0);
+
+    for (const LatencyHistogram* h : {&l.overall, &l.limit_resting, &l.limit_crossing, &l.cancel}) {
+        EXPECT_EQ(h->buckets.size(), 40U);
+        EXPECT_GT(h->bucket_width_ns, 0);
+        EXPECT_LE(h->p50, h->p90);
+        EXPECT_LE(h->p90, h->p99);
+        EXPECT_LE(h->p99, h->p999);
+        EXPECT_LE(h->p999, h->max);
+        // The chart reaches past p99
+        EXPECT_GE(h->bucket_width_ns * 40, h->p99);
+    }
+
+    // No modifies yet: nothing measured
+    EXPECT_TRUE(l.modify.buckets.empty());
+    EXPECT_EQ(l.modify.p50, 0);
+    EXPECT_GT(r.summary.engine_ns, 0);
+}
+
 }  // namespace

@@ -34,6 +34,7 @@
 #include "si/analytics/bucket_aggregator.hpp"
 #include "si/analytics/market_quality.hpp"
 #include "si/analytics/markout.hpp"
+#include "si/bench/latency_histogram.hpp"
 #include "si/gateway/sim_config.hpp"
 #include "si/gateway/sim_result.hpp"
 #include "si/sim/agents/agent.hpp"
@@ -104,6 +105,9 @@ public:
     [[nodiscard]] bool done() const { return bucket_ >= bucket_count_; }
     [[nodiscard]] std::int64_t bucket_count() const { return bucket_count_; }
     [[nodiscard]] const EngineCounters& counters() const { return counters_; }
+
+    // Time spent inside the book so far, summed over all commands
+    [[nodiscard]] std::int64_t engine_ns() const { return engine_ns_; }
 
     // End-of-run summary; call once done()
     [[nodiscard]] SimSummary summary();
@@ -197,6 +201,17 @@ private:
     std::vector<std::int64_t> times_to_fill_;
     EngineCounters counters_;
     std::int64_t last_trade_price_;
+
+    // Book processing time per command type, measured around execute()
+    struct Latencies {
+        bench::LatencyHistogram overall;
+        bench::LatencyHistogram limit_resting;   // limit that traded nothing
+        bench::LatencyHistogram limit_crossing;  // limit that traded, IOC, market
+        bench::LatencyHistogram cancel;
+        bench::LatencyHistogram modify;  // no modifies yet
+    };
+    Latencies latency_;
+    std::int64_t engine_ns_ = 0;
 };
 
 }  // namespace si::gateway

@@ -61,13 +61,14 @@ struct AgentStats {
     double markout_1s_ticks;
 };
 
+// Empty (all zero, no buckets) when nothing was measured
 struct LatencyHistogram {
-    std::int64_t p50;
-    std::int64_t p90;
-    std::int64_t p99;
-    std::int64_t p999;
-    std::int64_t max;
-    std::int64_t bucket_width_ns;
+    std::int64_t p50 = 0;
+    std::int64_t p90 = 0;
+    std::int64_t p99 = 0;
+    std::int64_t p999 = 0;
+    std::int64_t max = 0;
+    std::int64_t bucket_width_ns = 0;
     std::vector<std::int64_t> buckets;
 };
 
@@ -84,6 +85,8 @@ struct SimSummary {
     MarketQuality market_quality;
     std::vector<AgentStats> agents;
     EngineLatency latency;
+    std::int64_t compute_ns = 0;  // time spent simulating, without pacing waits
+    std::int64_t engine_ns = 0;   // time spent inside the book, all commands
 };
 
 }  // namespace si::gateway
