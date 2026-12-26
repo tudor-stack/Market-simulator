@@ -22,6 +22,7 @@ std::optional<SimSummary> run_simulation(const SimConfig& config,
         std::clamp(horizon_sec * pace.wall_ms_per_sim_second, pace.min_wall_ms, pace.max_wall_ms);
     const auto started = Clock::now();
 
+    Clock::duration computing{};
     std::int64_t i = 0;
     while (i < total) {
         // Produce as many buckets as the elapsed wall time allows, then wait.
@@ -37,7 +38,9 @@ std::optional<SimSummary> run_simulation(const SimConfig& config,
                                                                  elapsed_ms / run_ms)));
 
         for (; i < target; ++i) {
+            const auto bucket_started = Clock::now();
             const auto bucket = simulation.next_bucket([&] { return sink.cancelled(); });
+            computing += Clock::now() - bucket_started;
             if (!bucket || sink.cancelled()) {
                 return std::nullopt;
             }
@@ -51,7 +54,9 @@ std::optional<SimSummary> run_simulation(const SimConfig& config,
         }
     }
 
-    return simulation.summary();
+    SimSummary summary = simulation.summary();
+    summary.compute_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(computing).count();
+    return summary;
 }
 
 }  // namespace si::gateway

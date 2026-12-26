@@ -102,6 +102,8 @@ The frontend submits configurations, polls for progress, and renders results. Du
 
 No WebSockets. Five stateless HTTP endpoints handle all communication (see [API](#api) below).
 
+Diagrams of the modules, the life of a run and the event loop are in [`docs/design/architecture.md`](docs/design/architecture.md).
+
 ### Concurrency
 
 Matching for a single instrument is strictly single-threaded — price-time priority is a total order, and that is the correct design rather than a limitation. Parallelism lives elsewhere, and four configurations are benchmarked against each other:
@@ -418,7 +420,7 @@ Polling with `from` set to the number of buckets already received returns only t
 | `tick_size` | int | price units | Smallest price increment |
 | `price_scale` | int | | ticks / price\_scale = display price |
 | `burn_in_ns` | int64 | ns | Discarded warm-up time before measurement |
-| `sim_wall_ms` | int64 | ms | Wall-clock time for the simulation; `null` while incomplete |
+| `sim_wall_ms` | int64 | ms | Wall-clock time spent simulating, without the pacing waits that make short runs render progressively; `null` while incomplete |
 
 **`candles` — columnar, base resolution (100ms), trade-price based:**
 
@@ -477,7 +479,7 @@ V(t) is the only data in the response that wouldn't exist in a real market. Over
 
 Markout is the key signal: negative for market makers means they were adversely selected (sold to informed flow that pushed the price against them). The gap between effective spread and realized spread *is* adverse selection, quantified.
 
-**`engine` — performance report; latency stats are cumulative and update during progressive rendering, throughput is `null` until complete:**
+**`engine` — performance report; command counts update during progressive rendering, latency is reported when the run completes (empty until then), throughput is `null` until complete:**
 
 | Field | Type | Description |
 |---|---|---|
@@ -486,8 +488,8 @@ Markout is the key signal: negative for market makers means they were adversely 
 | `cancels` | int64 | |
 | `modifies` | int64 | |
 | `trades` | int64 | Fills generated |
-| `sim_wall_ms` | int64 | Wall-clock time; `null` while incomplete |
-| `throughput_ops_sec` | int64 | total\_commands / sim\_wall\_seconds; `null` while incomplete |
+| `sim_wall_ms` | int64 | Wall-clock time spent simulating; `null` while incomplete |
+| `throughput_ops_sec` | int64 | total\_commands / seconds spent inside the book (engine-internal, like the latencies); `null` while incomplete |
 | `threading` | string | `"A"` \| `"B"` \| `"C"` \| `"D"` |
 | `latency_ns` | object | Per-command-type histograms (see below) |
 | `note` | string | Always: `"engine-internal command processing only; excludes agent logic and I/O"` |
@@ -503,6 +505,8 @@ Each entry in `latency_ns` (`overall`, `limit_resting`, `limit_crossing`, `cance
 | `max` | int64 | Maximum observed |
 | `bucket_width_ns` | int64 | Histogram bucket width |
 | `buckets` | int64[] | Counts per bucket, for rendering a histogram chart |
+
+Each command's time inside the book is measured with the TSC (`bench::TscClock`) into a `bench::LatencyHistogram`; `buckets` are 40 equal buckets reaching a bit past p99. `limit_resting` is a limit order that traded nothing, `limit_crossing` one that traded, plus IOC and market orders. A command type that never ran (no modifies yet) has all zeros and no buckets.
 
 **`warnings[]` — non-fatal issues detected during the run:**
 
@@ -603,7 +607,7 @@ build\api\Debug\market-simulator.exe       # Windows (Visual Studio generator)
 
 Pass a port as the first argument or set `SI_PORT` to use another one. To point the web app at it, set `VITE_MOCK_API=false` in `web/.env.development` and restart `npm run dev`; the dev server proxies `/api` to port 8080.
 
-> **Status:** `run_simulation` runs the real agents and metrics in virtual time (`gateway/src/market_simulation.cpp`). Until the engine exists the book is a simple price-time `sim::FakeBook`, so engine latency in the result is empty; the engine replaces the fake book behind the same loop.
+> **Status:** `run_simulation` runs the real agents and metrics in virtual time (`gateway/src/market_simulation.cpp`). Until the engine exists the book is a simple price-time `sim::FakeBook`, so the engine latency and throughput in the result are the fake book's; the engine replaces it behind the same loop and the same measurement.
 
 ### Pre-commit Hooks
 

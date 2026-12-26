@@ -222,6 +222,9 @@ TEST(JobRegistry, RunsToCompletionAndSlicesResults) {
     EXPECT_FALSE(full["market_quality"].is_null());
     EXPECT_EQ(full["agents"].size(), 4U);
     EXPECT_FALSE(full["engine"]["sim_wall_ms"].is_null());
+    EXPECT_GT(full["engine"]["throughput_ops_sec"].get<std::int64_t>(), 0);
+    EXPECT_EQ(full["engine"]["latency_ns"]["overall"]["buckets"].size(), 40U);
+    EXPECT_TRUE(full["engine"]["latency_ns"]["modify"]["buckets"].empty());
 
     const json tail = *jobs.result(id, 590);
     EXPECT_EQ(tail["offset"], 590);
