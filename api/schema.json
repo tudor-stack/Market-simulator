@@ -272,17 +272,18 @@
       "label": "Noise traders",
       "description": "Random limit and market orders around the mid",
       "params": [
-        { "path": "arrival_rate_per_sec", "label": "Arrival rate", "type": "float", "default": 5, "min": 0, "unit": "/ s" },
+        { "path": "arrival_rate_per_sec", "label": "Arrival rate", "type": "float", "default": 5, "min": 0, "unit": "/ s", "description": "Orders per second per trader, Poisson arrivals" },
         {
           "path": "market_order_prob",
           "label": "Market order share",
           "type": "float",
           "default": 0.3,
           "min": 0,
-          "max": 1
+          "max": 1,
+          "description": "Chance an order is a market order; otherwise a limit order behind the touch"
         },
-        { "path": "size_dist", "label": "Order size", "type": "distribution", "family": "size", "default": null },
-        { "path": "depth_dist", "label": "Depth", "type": "distribution", "family": "depth", "default": null }
+        { "path": "size_dist", "label": "Order size", "type": "distribution", "family": "size", "default": null, "description": "Order size in lots, rounded, at least 1" },
+        { "path": "depth_dist", "label": "Depth", "type": "distribution", "family": "depth", "default": null, "description": "Levels behind the touch for limit orders (0 = at the touch)" }
       ],
       "default": {
         "type": "noise",
@@ -302,11 +303,11 @@
       "label": "Market makers",
       "description": "Quote both sides and skew quotes to manage inventory",
       "params": [
-        { "path": "half_spread_ticks", "label": "Half spread", "type": "int", "default": 2, "min": 1, "unit": "ticks" },
-        { "path": "quote_size", "label": "Quote size", "type": "int", "default": 100, "min": 1, "unit": "lots" },
-        { "path": "refresh_ms", "label": "Refresh", "type": "int", "default": 50, "min": 1, "unit": "ms" },
-        { "path": "inventory_limit", "label": "Inventory limit", "type": "int", "default": 1000, "min": 0, "unit": "lots" },
-        { "path": "skew_factor", "label": "Skew factor", "type": "float", "default": 0.002, "min": 0 }
+        { "path": "half_spread_ticks", "label": "Half spread", "type": "int", "default": 2, "min": 1, "unit": "ticks", "description": "Quotes at center minus and plus this" },
+        { "path": "quote_size", "label": "Quote size", "type": "int", "default": 100, "min": 1, "unit": "lots", "description": "Lots quoted on each side" },
+        { "path": "refresh_ms", "label": "Refresh", "type": "int", "default": 50, "min": 1, "unit": "ms", "description": "Requote timer; also requotes when the mid moves by the half spread" },
+        { "path": "inventory_limit", "label": "Inventory limit", "type": "int", "default": 1000, "min": 0, "unit": "lots", "description": "Stops quoting the side that would add to inventory past this; 0 = no limit" },
+        { "path": "skew_factor", "label": "Skew factor", "type": "float", "default": 0.002, "min": 0, "description": "Quote center moves by -skew_factor x inventory ticks" }
       ],
       "default": {
         "type": "market_maker",
@@ -327,10 +328,10 @@
       "label": "Informed traders",
       "description": "Trade when their noisy, delayed view of V(t) differs enough from the price",
       "params": [
-        { "path": "signal_noise", "label": "Signal noise", "type": "float", "default": 0.3, "min": 0 },
-        { "path": "signal_delay_ms", "label": "Signal delay", "type": "int", "default": 100, "min": 0, "unit": "ms" },
-        { "path": "threshold_ticks", "label": "Threshold", "type": "int", "default": 3, "min": 0, "unit": "ticks" },
-        { "path": "aggression", "label": "Aggression", "type": "float", "default": 0.5, "min": 0, "max": 1 }
+        { "path": "signal_noise", "label": "Signal noise", "type": "float", "default": 0.3, "min": 0, "description": "Std dev of the estimate error, ticks" },
+        { "path": "signal_delay_ms", "label": "Signal delay", "type": "int", "default": 100, "min": 0, "unit": "ms", "description": "The estimate is of V this long ago" },
+        { "path": "threshold_ticks", "label": "Threshold", "type": "int", "default": 3, "min": 0, "unit": "ticks", "description": "Minimum edge between estimate and touch to trade; size is the edge in lots" },
+        { "path": "aggression", "label": "Aggression", "type": "float", "default": 0.5, "min": 0, "max": 1, "description": "Chance of crossing with an IOC; otherwise rests inside the spread" }
       ],
       "default": {
         "type": "informed",
@@ -345,9 +346,9 @@
       "label": "Momentum traders",
       "description": "Follow recent price moves",
       "params": [
-        { "path": "lookback_ms", "label": "Lookback", "type": "int", "default": 500, "min": 1, "unit": "ms" },
-        { "path": "aggression", "label": "Aggression", "type": "float", "default": 0.3, "min": 0, "max": 1 },
-        { "path": "size_dist", "label": "Order size", "type": "distribution", "family": "size", "default": null }
+        { "path": "lookback_ms", "label": "Lookback", "type": "int", "default": 500, "min": 1, "unit": "ms", "description": "Window of signed trade flow, and how often it decides" },
+        { "path": "aggression", "label": "Aggression", "type": "float", "default": 0.3, "min": 0, "max": 1, "description": "Chance of sending a market order in the direction of the flow" },
+        { "path": "size_dist", "label": "Order size", "type": "distribution", "family": "size", "default": null, "description": "Order size in lots, rounded, at least 1" }
       ],
       "default": {
         "type": "momentum",
