@@ -451,3 +451,53 @@
     .population details > .distribution {
         margin-bottom: 8px;
     }
+
+.run-list td:nth-child(2),
+.run-list th:nth-child(2),
+.config-diff th,
+.config-diff td {
+    text-align: left;
+}
+
+.config-diff .field-path {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+}
+
+.compare-table {
+    min-width: 560px;
+}
+
+    .compare-table .group-row th {
+        padding-top: 14px;
+        text-align: left;
+        font-weight: 600;
+        color: var(--text-h);
+    }
+
+.compare-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+    .compare-legend i {
+        display: inline-block;
+        width: 14px;
+        height: 3px;
+        margin-right: 6px;
+        border-radius: 2px;
+        vertical-align: middle;
+    }
+
+    .compare-legend b {
+        font-weight: 600;
+        color: var(--text-h);
+    }
+
+.compare-chart {
+    height: 320px;
+}
