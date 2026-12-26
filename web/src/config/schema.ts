@@ -158,6 +158,8 @@ export function validateConfig(schema: ApiSchema, config: SimConfig): ConfigErro
   // The base candle can't be longer than the run, and must be a multiple of 100 ms
   if (!errors.base_interval_ns && config.base_interval_ns > config.horizon_ns) {
     errors.base_interval_ns = 'must be at most the duration';
+  } else if (!errors.base_interval_ns && config.base_interval_ns % 100e6 !== 0) {
+    errors.base_interval_ns = 'must be a multiple of 100 ms';
   }
 
   config.populations.forEach((pop, i) => {

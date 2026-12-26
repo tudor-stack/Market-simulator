@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { AgentType, ApiSchema, ParamSpec, Population, SimConfig } from '../api/types';
 import { NumberField } from './NumberField';
 import {
@@ -69,6 +69,7 @@ function ParamField({ spec, path, ctx }: { spec: ParamSpec; path: string; ctx: F
       <label className="field field--check" title={spec.description}>
         <input type="checkbox" checked={value === true} onChange={(e) => ctx.set(path, e.target.checked)} />
         {spec.label}
+        {error && <span className="field-error">{error}</span>}
       </label>
     );
   }
@@ -121,6 +122,27 @@ function DistributionField({ spec, path, ctx }: { spec: ParamSpec; path: string;
   );
 }
 
+// Collapsed, unless it holds an error when the form appears (an imported file).
+// Later errors don't force it open or shut while it is being edited.
+function Section({ title, paths, ctx, children }: SectionProps) {
+  const [open] = useState(() =>
+    Object.keys(ctx.errors).some((e) => paths.some((p) => e === p || e.startsWith(`${p}.`))),
+  );
+  return (
+    <details open={open}>
+      <summary>{title}</summary>
+      {children}
+    </details>
+  );
+}
+
+interface SectionProps {
+  title: string;
+  paths: string[]; // field paths shown inside
+  ctx: FieldContext;
+  children: ReactNode;
+}
+
 interface PopulationProps {
   index: number;
   ctx: FieldContext;
@@ -141,18 +163,16 @@ function PopulationEditor({ index, ctx, onRemove }: PopulationProps) {
         </button>
       </div>
       <ParamField spec={count} path={join(base, count.path)} ctx={ctx} />
-      <details>
-        <summary>Strategy</summary>
+      <Section title="Strategy" paths={[join(base, 'params')]} ctx={ctx}>
         {agent?.params.map((p) => (
           <ParamField key={p.path} spec={p} path={join(base, `params.${p.path}`)} ctx={ctx} />
         ))}
-      </details>
-      <details>
-        <summary>Latency</summary>
+      </Section>
+      <Section title="Latency" paths={latencies.map((p) => join(base, p.path))} ctx={ctx}>
         {latencies.map((p) => (
           <ParamField key={p.path} spec={p} path={join(base, p.path)} ctx={ctx} />
         ))}
-      </details>
+      </Section>
     </div>
   );
 }

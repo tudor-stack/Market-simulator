@@ -15,7 +15,7 @@ interface Props {
 // overwritten while editing. To reset the field, remount it (change `key`).
 export function NumberField({ label, value, onChange, error, unit, step, disabled, hint }: Props) {
   const id = useId();
-  const [text, setText] = useState(String(value));
+  const [text, setText] = useState(Number.isFinite(value) ? String(value) : '');
 
   return (
     <div className={`field${error ? ' field--invalid' : ''}`}>

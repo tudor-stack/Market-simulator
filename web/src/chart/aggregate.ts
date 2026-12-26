@@ -29,11 +29,12 @@ export const INTERVALS: Interval[] = [
 ];
 
 // Intervals that are whole multiples of the base interval and give at
-// least two bars over the horizon.
+// least two bars over the horizon; the base interval itself if none does.
 export function availableIntervals(baseIntervalNs: number, horizonNs: number): Interval[] {
-  return INTERVALS.filter(
+  const usable = INTERVALS.filter(
     (iv) => iv.ns >= baseIntervalNs && iv.ns % baseIntervalNs === 0 && iv.ns * 2 <= horizonNs,
   );
+  return usable.length > 0 ? usable : [{ label: 'Base', ns: baseIntervalNs }];
 }
 
 // Merges every `factor` consecutive base candles into one bar. The last bar
