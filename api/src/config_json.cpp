@@ -20,8 +20,24 @@ constexpr std::int64_t kMinHorizonNs = 60'000'000'000;      // 1 minute
 constexpr std::int64_t kMaxHorizonNs = 86'400'000'000'000;  // 24 hours
 constexpr std::int64_t kBaseIntervalStepNs = 100'000'000;   // 100 ms
 constexpr std::int64_t kMaxPopulationCount = 100'000;
+constexpr std::int64_t kMaxPopulations = 100;
+constexpr std::int64_t kMaxAgents = 500'000;
 constexpr double kInf = std::numeric_limits<double>::infinity();
-constexpr auto kMaxInt = std::numeric_limits<std::int64_t>::max();
+constexpr std::int64_t kMaxInt = std::int64_t{1} << 53U;  // largest exact JSON number
+
+// Upper limits, the same as in schema.json. They keep every time, price and
+// quantity in the simulation far from the int64 range.
+constexpr std::int64_t kMaxMs = 86'400'000;       // 24 h, the longest run
+constexpr double kMaxLatencyNs = 10'000'000'000;  // 10 s
+constexpr double kMaxSigma = 3;                   // of a lognormal
+constexpr std::int64_t kMaxTicks = 1'000'000'000;
+constexpr std::int64_t kMaxLots = 1'000'000;           // per order
+constexpr std::int64_t kMaxInventory = 1'000'000'000;  // lots
+constexpr double kMaxLogLots = 13.8;                   // ln(kMaxLots)
+constexpr double kMaxDepthLevels = 1'000'000;
+constexpr double kMinGeometricP = 0.001;
+constexpr double kMaxArrivalRate = 1'000;  // per agent and second
+constexpr double kMaxSkew = 1'000;
 
 std::string format_number(double x) {
     if (x == std::floor(x) && std::abs(x) < 1e15) {
@@ -122,7 +138,7 @@ private:
     void check_range(std::string_view key, double x, double min, double max) const {
         if (x < min || x > max) {
             std::string message = "must be ";
-            if (max == kInf || max == static_cast<double>(kMaxInt)) {
+            if (x < min && (max == kInf || max == static_cast<double>(kMaxInt))) {
                 message += "at least " + format_number(min);
             } else if (min == -kInf) {
                 message += "at most " + format_number(max);
@@ -144,15 +160,15 @@ gw::LatencyDistribution parse_latency(const Reader& r) {
     switch (kind) {
         case 0: {
             // Read in field order; function arguments have no defined evaluation order
-            const double median = r.number("median_ns", 1);
-            return sim::Lognormal::from_median(median, r.number("sigma", 0));
+            const double median = r.number("median_ns", 1, kMaxLatencyNs);
+            return sim::Lognormal::from_median(median, r.number("sigma", 0, kMaxSigma));
         }
         case 1: {
-            const double min = r.number("min_ns", 0);
-            return sim::Uniform{min, r.number("max_ns", min)};
+            const double min = r.number("min_ns", 0, kMaxLatencyNs);
+            return sim::Uniform{min, r.number("max_ns", min, kMaxLatencyNs)};
         }
         default:
-            return sim::Constant{r.number("value_ns", 0)};
+            return sim::Constant{r.number("value_ns", 0, kMaxLatencyNs)};
     }
 }
 
@@ -160,51 +176,52 @@ gw::SizeDistribution parse_size(const Reader& r) {
     const auto kind = r.choice<int>("kind", {{"lognormal", 0}, {"uniform", 1}, {"constant", 2}});
     switch (kind) {
         case 0:
-            return sim::Lognormal{r.number("mu"), r.number("sigma", 0)};
+            return sim::Lognormal{r.number("mu", -kInf, kMaxLogLots),
+                                  r.number("sigma", 0, kMaxSigma)};
         case 1: {
-            const double min = r.number("min", 1);
-            return sim::Uniform{min, r.number("max", min)};
+            const double min = r.number("min", 1, kMaxLots);
+            return sim::Uniform{min, r.number("max", min, kMaxLots)};
         }
         default:
-            return sim::Constant{r.number("value", 1)};
+            return sim::Constant{r.number("value", 1, kMaxLots)};
     }
 }
 
 gw::DepthDistribution parse_depth(const Reader& r) {
     const auto kind = r.choice<int>("kind", {{"geometric", 0}, {"constant", 1}});
     if (kind == 0) {
-        return sim::Geometric{r.number("p", 0, 1)};
+        return sim::Geometric{r.number("p", kMinGeometricP, 1)};
     }
-    return sim::Constant{r.number("value", 0)};
+    return sim::Constant{r.number("value", 0, kMaxDepthLevels)};
 }
 
 gw::StrategyParams parse_params(gw::AgentType type, const Reader& p) {
     switch (type) {
         case gw::AgentType::Noise:
             return gw::NoiseParams{
-                .arrival_rate_per_sec = p.number("arrival_rate_per_sec", 0),
+                .arrival_rate_per_sec = p.number("arrival_rate_per_sec", 0, kMaxArrivalRate),
                 .market_order_prob = p.number("market_order_prob", 0, 1),
                 .size_dist = parse_size(p.object("size_dist")),
                 .depth_dist = parse_depth(p.object("depth_dist")),
             };
         case gw::AgentType::MarketMaker:
             return gw::MarketMakerParams{
-                .half_spread_ticks = p.integer("half_spread_ticks", 1),
-                .quote_size = p.integer("quote_size", 1),
-                .refresh_ms = p.integer("refresh_ms", 1),
-                .inventory_limit = p.integer("inventory_limit", 0),
-                .skew_factor = p.number("skew_factor", 0),
+                .half_spread_ticks = p.integer("half_spread_ticks", 1, kMaxTicks),
+                .quote_size = p.integer("quote_size", 1, kMaxLots),
+                .refresh_ms = p.integer("refresh_ms", 1, kMaxMs),
+                .inventory_limit = p.integer("inventory_limit", 0, kMaxInventory),
+                .skew_factor = p.number("skew_factor", 0, kMaxSkew),
             };
         case gw::AgentType::Informed:
             return gw::InformedParams{
-                .signal_noise = p.number("signal_noise", 0),
-                .signal_delay_ms = p.integer("signal_delay_ms", 0),
-                .threshold_ticks = p.integer("threshold_ticks", 0),
+                .signal_noise = p.number("signal_noise", 0, kMaxTicks),
+                .signal_delay_ms = p.integer("signal_delay_ms", 0, kMaxMs),
+                .threshold_ticks = p.integer("threshold_ticks", 0, kMaxTicks),
                 .aggression = p.number("aggression", 0, 1),
             };
         case gw::AgentType::Momentum:
             return gw::MomentumParams{
-                .lookback_ms = p.integer("lookback_ms", 1),
+                .lookback_ms = p.integer("lookback_ms", 1, kMaxMs),
                 .aggression = p.number("aggression", 0, 1),
                 .size_dist = parse_size(p.object("size_dist")),
             };
@@ -245,17 +262,17 @@ gateway::SimConfig parse_config(const json& body) {
 
     const Reader instrument = r.object("instrument");
     config.instrument = gw::Instrument{
-        .tick_size = instrument.integer("tick_size", 1),
-        .initial_price = instrument.integer("initial_price", 1),
-        .lot_size = instrument.integer("lot_size", 1),
-        .price_band_ticks = instrument.integer("price_band_ticks", 1),
+        .tick_size = instrument.integer("tick_size", 1, kMaxTicks),
+        .initial_price = instrument.integer("initial_price", 1, kMaxTicks),
+        .lot_size = instrument.integer("lot_size", 1, kMaxLots),
+        .price_band_ticks = instrument.integer("price_band_ticks", 1, kMaxTicks),
     };
 
     const Reader fundamental = r.object("fundamental");
     config.fundamental = gw::Fundamental{
         .volatility_per_sec = fundamental.number("volatility_per_sec", 0, 0.01),
         .jump_rate_per_sec = fundamental.number("jump_rate_per_sec", 0, 10),
-        .jump_size = fundamental.number("jump_size", 0),
+        .jump_size = fundamental.number("jump_size", 0, kMaxTicks),
     };
 
     const Reader rules = r.object("rules");
@@ -266,7 +283,8 @@ gateway::SimConfig parse_config(const json& body) {
         .maker_fee_bps = rules.number("maker_fee_bps", -10, 10),
         .taker_fee_bps = rules.number("taker_fee_bps", -10, 10),
         .post_only_enabled = rules.boolean("post_only_enabled"),
-        .market_order_protection_ticks = rules.integer("market_order_protection_ticks", 0),
+        .market_order_protection_ticks =
+            rules.integer("market_order_protection_ticks", 0, kMaxTicks),
         .self_trade_prevention = rules.choice<gw::SelfTradePrevention>(
             "self_trade_prevention",
             {
@@ -278,6 +296,11 @@ gateway::SimConfig parse_config(const json& body) {
     };
 
     const json& populations = r.array("populations");
+    if (populations.size() > static_cast<std::size_t>(kMaxPopulations)) {
+        Reader::fail("out_of_range",
+                     "populations",
+                     "at most " + std::to_string(kMaxPopulations) + " populations");
+    }
     std::int64_t agents = 0;
     for (std::size_t i = 0; i < populations.size(); ++i) {
         config.populations.push_back(
@@ -286,6 +309,11 @@ gateway::SimConfig parse_config(const json& body) {
     }
     if (agents == 0) {
         Reader::fail("required", "populations", "add at least one agent");
+    }
+    if (agents > kMaxAgents) {
+        Reader::fail("out_of_range",
+                     "populations",
+                     "at most " + std::to_string(kMaxAgents) + " agents in total");
     }
 
     const Reader engine = r.object("engine");

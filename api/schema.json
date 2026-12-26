@@ -54,6 +54,7 @@
       "type": "int",
       "default": 10000,
       "min": 1,
+      "max": 1000000000,
       "unit": "ticks"
     },
     {
@@ -62,7 +63,8 @@
       "group": "market",
       "type": "int",
       "default": 1,
-      "min": 1
+      "min": 1,
+      "max": 1000000000
     },
     {
       "path": "instrument.lot_size",
@@ -70,7 +72,8 @@
       "group": "market",
       "type": "int",
       "default": 1,
-      "min": 1
+      "min": 1,
+      "max": 1000000
     },
     {
       "path": "instrument.price_band_ticks",
@@ -79,6 +82,7 @@
       "type": "int",
       "default": 5000,
       "min": 1,
+      "max": 1000000000,
       "unit": "ticks",
       "description": "Orders further than this from the reference price are rejected"
     },
@@ -111,6 +115,7 @@
       "type": "float",
       "default": 0,
       "min": 0,
+      "max": 1000000000,
       "unit": "ticks"
     },
     {
@@ -159,6 +164,7 @@
       "type": "int",
       "default": 50,
       "min": 0,
+      "max": 1000000000,
       "unit": "ticks",
       "description": "Market orders don't fill further than this from the touch"
     },
@@ -195,23 +201,23 @@
         "kind": "lognormal",
         "label": "Lognormal",
         "params": [
-          { "path": "median_ns", "label": "Median", "type": "float", "default": 500000, "min": 1, "unit": "ns" },
-          { "path": "sigma", "label": "Sigma", "type": "float", "default": 0.5, "min": 0 }
+          { "path": "median_ns", "label": "Median", "type": "float", "default": 500000, "min": 1, "max": 10000000000, "unit": "ns" },
+          { "path": "sigma", "label": "Sigma", "type": "float", "default": 0.5, "min": 0, "max": 3 }
         ]
       },
       {
         "kind": "uniform",
         "label": "Uniform",
         "params": [
-          { "path": "min_ns", "label": "Min", "type": "float", "default": 100000, "min": 0, "unit": "ns" },
-          { "path": "max_ns", "label": "Max", "type": "float", "default": 1000000, "min_from": "min_ns", "unit": "ns" }
+          { "path": "min_ns", "label": "Min", "type": "float", "default": 100000, "min": 0, "max": 10000000000, "unit": "ns" },
+          { "path": "max_ns", "label": "Max", "type": "float", "default": 1000000, "min_from": "min_ns", "max": 10000000000, "unit": "ns" }
         ]
       },
       {
         "kind": "constant",
         "label": "Constant",
         "params": [
-          { "path": "value_ns", "label": "Value", "type": "float", "default": 500000, "min": 0, "unit": "ns" }
+          { "path": "value_ns", "label": "Value", "type": "float", "default": 500000, "min": 0, "max": 10000000000, "unit": "ns" }
         ]
       }
     ],
@@ -220,22 +226,22 @@
         "kind": "lognormal",
         "label": "Lognormal",
         "params": [
-          { "path": "mu", "label": "Mu", "type": "float", "default": 3, "description": "Median size is e^mu lots" },
-          { "path": "sigma", "label": "Sigma", "type": "float", "default": 1, "min": 0 }
+          { "path": "mu", "label": "Mu", "type": "float", "default": 3, "max": 13.8, "description": "Median size is e^mu lots" },
+          { "path": "sigma", "label": "Sigma", "type": "float", "default": 1, "min": 0, "max": 3 }
         ]
       },
       {
         "kind": "uniform",
         "label": "Uniform",
         "params": [
-          { "path": "min", "label": "Min", "type": "float", "default": 1, "min": 1, "unit": "lots" },
-          { "path": "max", "label": "Max", "type": "float", "default": 100, "min_from": "min", "unit": "lots" }
+          { "path": "min", "label": "Min", "type": "float", "default": 1, "min": 1, "max": 1000000, "unit": "lots" },
+          { "path": "max", "label": "Max", "type": "float", "default": 100, "min_from": "min", "max": 1000000, "unit": "lots" }
         ]
       },
       {
         "kind": "constant",
         "label": "Constant",
-        "params": [{ "path": "value", "label": "Value", "type": "float", "default": 10, "min": 1, "unit": "lots" }]
+        "params": [{ "path": "value", "label": "Value", "type": "float", "default": 10, "min": 1, "max": 1000000, "unit": "lots" }]
       }
     ],
     "depth": [
@@ -248,7 +254,7 @@
             "label": "p",
             "type": "float",
             "default": 0.4,
-            "min": 0,
+            "min": 0.001,
             "max": 1,
             "description": "Higher p quotes closer to the touch"
           }
@@ -257,7 +263,7 @@
       {
         "kind": "constant",
         "label": "Constant",
-        "params": [{ "path": "value", "label": "Levels", "type": "float", "default": 0, "min": 0 }]
+        "params": [{ "path": "value", "label": "Levels", "type": "float", "default": 0, "min": 0, "max": 1000000 }]
       }
     ]
   },
@@ -272,7 +278,7 @@
       "label": "Noise traders",
       "description": "Random limit and market orders around the mid",
       "params": [
-        { "path": "arrival_rate_per_sec", "label": "Arrival rate", "type": "float", "default": 5, "min": 0, "unit": "/ s", "description": "Orders per second per trader, Poisson arrivals" },
+        { "path": "arrival_rate_per_sec", "label": "Arrival rate", "type": "float", "default": 5, "min": 0, "max": 1000, "unit": "/ s", "description": "Orders per second per trader, Poisson arrivals" },
         {
           "path": "market_order_prob",
           "label": "Market order share",
@@ -303,11 +309,11 @@
       "label": "Market makers",
       "description": "Quote both sides and skew quotes to manage inventory",
       "params": [
-        { "path": "half_spread_ticks", "label": "Half spread", "type": "int", "default": 2, "min": 1, "unit": "ticks", "description": "Quotes at center minus and plus this" },
-        { "path": "quote_size", "label": "Quote size", "type": "int", "default": 100, "min": 1, "unit": "lots", "description": "Lots quoted on each side" },
-        { "path": "refresh_ms", "label": "Refresh", "type": "int", "default": 50, "min": 1, "unit": "ms", "description": "Requote timer; also requotes when the mid moves by the half spread" },
-        { "path": "inventory_limit", "label": "Inventory limit", "type": "int", "default": 1000, "min": 0, "unit": "lots", "description": "Stops quoting the side that would add to inventory past this; 0 = no limit" },
-        { "path": "skew_factor", "label": "Skew factor", "type": "float", "default": 0.002, "min": 0, "description": "Quote center moves by -skew_factor x inventory ticks" }
+        { "path": "half_spread_ticks", "label": "Half spread", "type": "int", "default": 2, "min": 1, "max": 1000000000, "unit": "ticks", "description": "Quotes at center minus and plus this" },
+        { "path": "quote_size", "label": "Quote size", "type": "int", "default": 100, "min": 1, "max": 1000000, "unit": "lots", "description": "Lots quoted on each side" },
+        { "path": "refresh_ms", "label": "Refresh", "type": "int", "default": 50, "min": 1, "max": 86400000, "unit": "ms", "description": "Requote timer; also requotes when the mid moves by the half spread" },
+        { "path": "inventory_limit", "label": "Inventory limit", "type": "int", "default": 1000, "min": 0, "max": 1000000000, "unit": "lots", "description": "Stops quoting the side that would add to inventory past this; 0 = no limit" },
+        { "path": "skew_factor", "label": "Skew factor", "type": "float", "default": 0.002, "min": 0, "max": 1000, "description": "Quote center moves by -skew_factor x inventory ticks" }
       ],
       "default": {
         "type": "market_maker",
@@ -328,9 +334,9 @@
       "label": "Informed traders",
       "description": "Trade when their noisy, delayed view of V(t) differs enough from the price",
       "params": [
-        { "path": "signal_noise", "label": "Signal noise", "type": "float", "default": 0.3, "min": 0, "description": "Std dev of the estimate error, ticks" },
-        { "path": "signal_delay_ms", "label": "Signal delay", "type": "int", "default": 100, "min": 0, "unit": "ms", "description": "The estimate is of V this long ago" },
-        { "path": "threshold_ticks", "label": "Threshold", "type": "int", "default": 3, "min": 0, "unit": "ticks", "description": "Minimum edge between estimate and touch to trade; size is the edge in lots" },
+        { "path": "signal_noise", "label": "Signal noise", "type": "float", "default": 0.3, "min": 0, "max": 1000000000, "description": "Std dev of the estimate error, ticks" },
+        { "path": "signal_delay_ms", "label": "Signal delay", "type": "int", "default": 100, "min": 0, "max": 86400000, "unit": "ms", "description": "The estimate is of V this long ago" },
+        { "path": "threshold_ticks", "label": "Threshold", "type": "int", "default": 3, "min": 0, "max": 1000000000, "unit": "ticks", "description": "Minimum edge between estimate and touch to trade; size is the edge in lots" },
         { "path": "aggression", "label": "Aggression", "type": "float", "default": 0.5, "min": 0, "max": 1, "description": "Chance of crossing with an IOC; otherwise rests inside the spread" }
       ],
       "default": {
@@ -346,7 +352,7 @@
       "label": "Momentum traders",
       "description": "Follow recent price moves",
       "params": [
-        { "path": "lookback_ms", "label": "Lookback", "type": "int", "default": 500, "min": 1, "unit": "ms", "description": "Window of signed trade flow, and how often it decides" },
+        { "path": "lookback_ms", "label": "Lookback", "type": "int", "default": 500, "min": 1, "max": 86400000, "unit": "ms", "description": "Window of signed trade flow, and how often it decides" },
         { "path": "aggression", "label": "Aggression", "type": "float", "default": 0.3, "min": 0, "max": 1, "description": "Chance of sending a market order in the direction of the flow" },
         { "path": "size_dist", "label": "Order size", "type": "distribution", "family": "size", "default": null, "description": "Order size in lots, rounded, at least 1" }
       ],

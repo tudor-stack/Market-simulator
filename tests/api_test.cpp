@@ -53,6 +53,16 @@ json example_config() {
     })");
 }
 
+// The example with fewer agents, for tests that run it: the real simulation
+// of 230 agents takes seconds in a Debug or sanitizer build
+json small_config() {
+    json body = example_config();
+    for (auto& pop : body["populations"]) {
+        pop["count"] = pop["type"] == "noise" ? 20 : 2;
+    }
+    return body;
+}
+
 // Runs complete immediately
 constexpr si::gateway::RunPace kInstant{0, 0, 0};
 
@@ -70,7 +80,7 @@ void expect_invalid(const json& body, const std::string& field, const std::strin
 // Polls `done` for up to 5 s
 template <typename F>
 bool eventually(F done) {
-    for (int i = 0; i < 500; ++i) {
+    for (int i = 0; i < 3'000; ++i) {  // up to 30 s: sanitizer builds are slow
         if (done()) {
             return true;
         }
@@ -166,11 +176,40 @@ TEST(ConfigJson, RejectsNonPositiveLatencyMedian) {
     expect_invalid(body, "populations[0].feed_latency.median_ns", "out_of_range");
 }
 
+TEST(ConfigJson, RejectsTimesThatWouldOverflow) {
+    // 9223372036855 ms is more than an int64 of nanoseconds
+    json body = example_config();
+    body["populations"][1]["params"]["refresh_ms"] = 9'223'372'036'855;
+    expect_invalid(body, "populations[1].params.refresh_ms", "out_of_range");
+}
+
+TEST(ConfigJson, RejectsIntegersPastInt64) {
+    json body = example_config();
+    body["seed"] = 9'223'372'036'854'775'808ULL;  // would wrap to a negative seed
+    expect_invalid(body, "seed", "out_of_range");
+}
+
+TEST(ConfigJson, LimitsTheNumberOfAgents) {
+    json body = example_config();
+    const json noise = body["populations"][0];
+    for (int i = 0; i < 6; ++i) {
+        body["populations"].push_back(noise);
+        body["populations"].back()["count"] = 100'000;
+    }
+    expect_invalid(body, "populations", "out_of_range");
+
+    body = example_config();
+    for (int i = 0; i < 100; ++i) {
+        body["populations"].push_back(noise);
+    }
+    expect_invalid(body, "populations", "out_of_range");
+}
+
 // --- Job registry ------------------------------------------------------------
 
 TEST(JobRegistry, RunsToCompletionAndSlicesResults) {
     si::api::JobRegistry jobs(kInstant);
-    const json body = example_config();
+    const json body = small_config();
     const auto id = jobs.submit(si::api::parse_config(body), body);
 
     ASSERT_TRUE(eventually([&] { return jobs.status(id)->at("status") == "completed"; }));
@@ -194,7 +233,7 @@ TEST(JobRegistry, RunsToCompletionAndSlicesResults) {
 
 TEST(JobRegistry, SameSeedSameCandles) {
     si::api::JobRegistry jobs(kInstant);
-    const json body = example_config();
+    const json body = small_config();
     const auto a = jobs.submit(si::api::parse_config(body), body);
     const auto b = jobs.submit(si::api::parse_config(body), body);
     ASSERT_TRUE(eventually([&] { return jobs.status(b)->at("status") == "completed"; }));
@@ -207,14 +246,14 @@ TEST(JobRegistry, SameSeedSameCandles) {
 
 TEST(JobRegistry, FundamentalSeriesComesFromSim) {
     si::api::JobRegistry jobs(kInstant);
-    json body = example_config();
+    json body = small_config();
     body["fundamental"]["jump_rate_per_sec"] = 0.5;
     body["fundamental"]["jump_size"] = 20;
     const auto config = si::api::parse_config(body);
     const auto id = jobs.submit(config, body);
     ASSERT_TRUE(eventually([&] { return jobs.status(id)->at("status") == "completed"; }));
 
-    // Same seed and parameters: the stub's V(t) is sim::FundamentalProcess
+    // Same seed and parameters: V(t) in the result is sim::FundamentalProcess
     si::sim::FundamentalProcess expected({.initial_ticks = 10'000,
                                           .volatility_per_sec = 0.0002,
                                           .jump_rate_per_sec = 0.5,
@@ -239,6 +278,41 @@ TEST(JobRegistry, CancelDiscardsResult) {
     EXPECT_FALSE(jobs.result(id, 0).has_value());
 }
 
+TEST(JobRegistry, FailedRunIsReportedAndTheNextOneRuns) {
+    si::api::JobRegistry jobs(kInstant);
+    const json body = small_config();
+
+    // Never comes out of parse_config: the type and its parameters don't match
+    auto broken = si::api::parse_config(body);
+    broken.populations[0].type = si::gateway::AgentType::Informed;
+    const auto bad = jobs.submit(broken, body);
+    const auto good = jobs.submit(si::api::parse_config(body), body);
+
+    ASSERT_TRUE(eventually([&] { return jobs.status(good)->at("status") == "completed"; }));
+    const json status = *jobs.status(bad);
+    EXPECT_EQ(status["status"], "failed");
+    EXPECT_EQ(status["error"]["code"], "simulation_failed");
+    EXPECT_FALSE(status["error"]["message"].get<std::string>().empty());
+    EXPECT_FALSE(jobs.result(bad, 0).has_value());
+}
+
+TEST(JobRegistry, CancelStopsAHeavyRunQuickly) {
+    si::api::JobRegistry jobs(kInstant);
+    json body = example_config();
+    body["populations"][0]["count"] = 5'000;
+    body["populations"][0]["params"]["arrival_rate_per_sec"] = 1'000;
+    const auto id = jobs.submit(si::api::parse_config(body), body);
+    ASSERT_TRUE(eventually([&] { return jobs.status(id)->at("status") == "running"; }));
+    // One bucket is 500,000 orders: still inside the first one
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    ASSERT_EQ(jobs.status(id)->at("progress"), 0.0);
+
+    const auto asked = std::chrono::steady_clock::now();
+    EXPECT_TRUE(jobs.cancel(id));
+    ASSERT_TRUE(eventually([&] { return jobs.status(id)->at("status") == "cancelled"; }));
+    EXPECT_LT(std::chrono::steady_clock::now() - asked, std::chrono::seconds(1));
+}
+
 TEST(JobRegistry, UnknownIdIsNotFound) {
     si::api::JobRegistry jobs(kInstant);
     EXPECT_FALSE(jobs.status("r_missing").has_value());
@@ -260,7 +334,7 @@ TEST(ApiServer, ServesTheApiOverHttp) {
     ASSERT_TRUE(schema);
     EXPECT_EQ(schema->status, 200);
 
-    auto submitted = client.Post("/api/simulations", example_config().dump(), "application/json");
+    auto submitted = client.Post("/api/simulations", small_config().dump(), "application/json");
     ASSERT_TRUE(submitted);
     EXPECT_EQ(submitted->status, 202);
     const std::string id = json::parse(submitted->body)["run_id"];
@@ -288,6 +362,16 @@ TEST(ApiServer, ServesTheApiOverHttp) {
     ASSERT_TRUE(rejected);
     EXPECT_EQ(rejected->status, 400);
     EXPECT_EQ(json::parse(rejected->body)["error"]["field"], "rules.taker_fee_bps");
+
+    // As browsers send it: no body and no Content-Length
+    httplib::Request cancel;
+    cancel.method = "DELETE";
+    cancel.path = "/api/simulations/" + id;
+    const auto asked = std::chrono::steady_clock::now();
+    auto cancelled = client.send(cancel);
+    ASSERT_TRUE(cancelled);
+    EXPECT_EQ(cancelled->status, 200);
+    EXPECT_LT(std::chrono::steady_clock::now() - asked, std::chrono::seconds(1));
 
     auto not_json = client.Post("/api/simulations", "{oops", "application/json");
     ASSERT_TRUE(not_json);

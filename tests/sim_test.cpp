@@ -132,6 +132,21 @@ TEST(Distribution, GeometricGivesWholeNumbersFromZero) {
 
 // --- Fundamental value -----------------------------------------------------------
 
+TEST(Distribution, SampleIntStaysInRange) {
+    Rng rng(4);
+    // e^(40 z) is often past what an int64 holds; p = 0 has no finite value
+    for (const si::sim::Distribution& dist : {si::sim::Distribution{si::sim::Lognormal{40.0, 40.0}},
+                                              si::sim::Distribution{si::sim::Geometric{0.0}}}) {
+        for (int i = 0; i < 1'000; ++i) {
+            const std::int64_t x = si::sim::sample_int(dist, rng, 1, 1'000);
+            ASSERT_GE(x, 1);
+            ASSERT_LE(x, 1'000);
+        }
+    }
+    EXPECT_EQ(si::sim::sample_int(si::sim::Constant{2.6}, rng, 0, 10), 3);
+    EXPECT_EQ(si::sim::sample_int(si::sim::Constant{-5.0}, rng, 0, 10), 0);
+}
+
 TEST(Fundamental, ConstantWithoutVolatilityOrJumps) {
     si::sim::FundamentalProcess v({10'000, 0, 0, 0}, 1);
     EXPECT_EQ(v.value_at(0), 10'000);

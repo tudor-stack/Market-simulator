@@ -98,8 +98,13 @@ ApiServer::ApiServer(gateway::RunPace pace)
                  }
              });
 
+    // Takes the ContentReader only so that httplib doesn't read the body itself:
+    // browsers send DELETE without a Content-Length, and it would wait 5 s for
+    // a body that never comes before calling the handler.
     http.Delete(R"(/api/simulations/([^/]+))",
-                [&jobs](const httplib::Request& req, httplib::Response& res) {
+                [&jobs](const httplib::Request& req,
+                        httplib::Response& res,
+                        const httplib::ContentReader& /*body*/) {
                     const std::string id = req.matches[1];
                     if (jobs.cancel(id)) {
                         send(res, kOk, {{"run_id", id}, {"status", "cancelled"}});

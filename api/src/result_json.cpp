@@ -132,7 +132,10 @@ void ResultColumns::clear() {
     *this = ResultColumns{};
 }
 
-json status_json(const std::string& run_id, RunState state, double progress) {
+json status_json(const std::string& run_id,
+                 RunState state,
+                 double progress,
+                 const std::string& error) {
     json out = {{"run_id", run_id}};
     switch (state) {
         case RunState::Queued:
@@ -147,6 +150,10 @@ json status_json(const std::string& run_id, RunState state, double progress) {
             break;
         case RunState::Cancelled:
             out["status"] = "cancelled";
+            break;
+        case RunState::Failed:
+            out["status"] = "failed";
+            out.update(error_json("simulation_failed", error));
             break;
     }
     return out;

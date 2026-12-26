@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <exception>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -31,6 +32,7 @@ struct Job {
     gw::EngineCounters counters;
     std::optional<gw::SimSummary> summary;
     std::optional<std::int64_t> wall_ms;
+    std::string error;  // why the run failed
 };
 
 namespace {
@@ -65,6 +67,13 @@ public:
 private:
     Job& job_;
 };
+
+void fail(Job& job, const std::string& reason) {
+    const std::scoped_lock lock(job.mutex);
+    job.columns.clear();
+    job.error = reason;
+    job.state = RunState::Failed;
+}
 
 }  // namespace
 
@@ -108,20 +117,24 @@ std::optional<nlohmann::json> JobRegistry::status(const std::string& id) const {
         return std::nullopt;
     }
     const std::scoped_lock lock(job->mutex);
-    return status_json(job->id, job->state.load(), job->progress);
+    return status_json(job->id, job->state.load(), job->progress, job->error);
 }
 
 std::optional<nlohmann::json> JobRegistry::result(const std::string& id, std::size_t from) const {
     const auto job = find(id);
-    if (!job || job->state.load() == RunState::Cancelled) {
+    if (!job) {
         return std::nullopt;
     }
     const std::scoped_lock lock(job->mutex);
+    const RunState state = job->state.load();
+    if (state == RunState::Cancelled || state == RunState::Failed) {
+        return std::nullopt;
+    }
     return result_json(ResultView{
         .run_id = job->id,
         .config = job->config,
         .config_hash = job->config_hash,
-        .complete = job->state.load() == RunState::Completed,
+        .complete = state == RunState::Completed,
         .columns = job->columns,
         .counters = job->counters,
         .summary = job->summary ? &*job->summary : nullptr,
@@ -160,8 +173,18 @@ void JobRegistry::work() {
         }
 
         const auto started = std::chrono::steady_clock::now();
-        JobSink sink(*job);
-        auto summary = gw::run_simulation(job->config, sink, pace_);
+        std::optional<gw::SimSummary> summary;
+        // An exception that leaves the thread would end the whole server
+        try {
+            JobSink sink(*job);
+            summary = gw::run_simulation(job->config, sink, pace_);
+        } catch (const std::exception& e) {
+            fail(*job, e.what());
+            continue;
+        } catch (...) {
+            fail(*job, "unknown error");
+            continue;
+        }
         const auto elapsed = std::chrono::steady_clock::now() - started;
 
         if (!summary) {

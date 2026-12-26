@@ -11,6 +11,7 @@
 
 #include "si/api/config_json.hpp"
 #include "si/api/result_json.hpp"
+#include "si/gateway/market_simulation.hpp"
 
 using nlohmann::json;
 
@@ -169,6 +170,28 @@ TEST(Schema, AgentParameterRangesMatchTheParser) {
     }
 }
 
+// A number without a maximum can overflow once it is multiplied or summed
+TEST(Schema, EveryNumberHasAMaximum) {
+    const auto check = [](const json& specs, const std::string& where) {
+        for (const auto& p : specs) {
+            if ((p["type"] == "int" || p["type"] == "float") && p["path"] != "seed" &&
+                p["path"] != "base_interval_ns") {  // bounded by the duration
+                EXPECT_TRUE(p.contains("max")) << where << p["path"];
+            }
+        }
+    };
+    check(schema()["params"], "");
+    check(schema()["population"], "population ");
+    for (const auto& agent : schema()["agents"]) {
+        check(agent["params"], agent["type"].get<std::string>() + " ");
+    }
+    for (const auto& [family, family_kinds] : schema()["distributions"].items()) {
+        for (const auto& kind : family_kinds) {
+            check(kind["params"], family + " ");
+        }
+    }
+}
+
 TEST(Schema, DistributionKindsMatchTheParser) {
     const json base = default_config();
     // Where each family appears in the default config: (population index, path)
@@ -198,6 +221,13 @@ TEST(Schema, DistributionKindsMatchTheParser) {
 
             // ... and its parameter ranges match
             for (const auto& p : kind["params"]) {
+                // Raising a minimum needs room above it (uniform min <= max)
+                for (const auto& q : kind["params"]) {
+                    if (q.contains("min_from") && q["min_from"] == p["path"]) {
+                        body[json::json_pointer(path + "/" + q["path"].get<std::string>())] =
+                            q["max"];
+                    }
+                }
                 check_range(body,
                             json::json_pointer(path + "/" + p["path"].get<std::string>()),
                             dotted + "." + p["path"].get<std::string>(),
@@ -206,4 +236,86 @@ TEST(Schema, DistributionKindsMatchTheParser) {
             }
         }
     }
+}
+
+// --- The limits are enough ---------------------------------------------------
+
+namespace {
+
+// Sets every number that has `bound` to it. Keeps populations small, so what is
+// tested is the size of the values and not the amount of work.
+json config_at(const std::string& bound) {
+    json config = default_config();
+    const auto set_all = [&](json& target, const json& specs) {
+        for (const auto& p : specs) {
+            if (p.contains(bound) && p["path"] != "horizon_ns") {
+                target[pointer(p["path"])] = p[bound];
+            }
+        }
+    };
+    set_all(config, schema()["params"]);
+    config["base_interval_ns"] = 1'000'000'000;
+
+    const auto& agents = schema()["agents"];
+    for (std::size_t i = 0; i < agents.size(); ++i) {
+        json& pop = config["populations"][i];
+        set_all(pop["params"], agents[i]["params"]);
+        pop["count"] = 2;
+        for (const char* key : {"feed_latency", "order_latency"}) {
+            set_all(pop[key], kinds("latency")[0]["params"]);
+        }
+        if (pop["params"].contains("size_dist")) {
+            set_all(pop["params"]["size_dist"], kinds("size")[0]["params"]);
+        }
+    }
+    return config;
+}
+
+// Runs it and fails on numbers that didn't fit: a double too large for an int64
+// comes out as its minimum. UBSan catches the integer overflows.
+void expect_runs_cleanly(const json& body) {
+    const auto config = si::api::parse_config(body);
+    si::gateway::MarketSimulation simulation(config);
+    while (!simulation.done()) {
+        const si::gateway::Bucket b = simulation.next_bucket();
+        ASSERT_LE(b.low, b.high);
+        ASSERT_GE(b.low, 1);
+        ASSERT_GE(b.mid, 1);
+        ASSERT_GE(b.fundamental, 1);
+        ASSERT_GE(b.volume, 0);
+        ASSERT_GE(b.spread_ticks, 0);
+    }
+    const auto summary = simulation.summary();
+    for (const auto& agent : summary.agents) {
+        EXPECT_TRUE(std::isfinite(agent.pnl_total));
+    }
+}
+
+}  // namespace
+
+TEST(Limits, EverythingAtItsMaximum) {
+    expect_runs_cleanly(config_at("max"));
+}
+
+TEST(Limits, EverythingAtItsMinimum) {
+    expect_runs_cleanly(config_at("min"));
+}
+
+// Large values, but fast timers, so that every agent keeps trading
+TEST(Limits, LargeValuesWithFastTimers) {
+    json body = config_at("max");
+    body["instrument"]["initial_price"] = 1'000'000'000;
+    body["populations"][0]["params"]["market_order_prob"] = 0.5;
+    body["populations"][0]["params"]["arrival_rate_per_sec"] = 100;
+    body["populations"][0]["params"]["depth_dist"] = {{"kind", "geometric"}, {"p", 0.001}};
+    body["populations"][1]["params"]["refresh_ms"] = 100;
+    body["populations"][1]["params"]["half_spread_ticks"] = 2;
+    body["populations"][2]["params"]["signal_delay_ms"] = 100;
+    body["populations"][2]["params"]["threshold_ticks"] = 0;
+    body["populations"][3]["params"]["lookback_ms"] = 100;
+    for (auto& pop : body["populations"]) {
+        pop["feed_latency"] = {{"kind", "lognormal"}, {"median_ns", 100'000}, {"sigma", 3}};
+        pop["order_latency"] = pop["feed_latency"];
+    }
+    expect_runs_cleanly(body);
 }

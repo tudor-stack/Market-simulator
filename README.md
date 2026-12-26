@@ -102,8 +102,6 @@ The frontend submits configurations, polls for progress, and renders results. Du
 
 No WebSockets. Five stateless HTTP endpoints handle all communication (see [API](#api) below).
 
-Diagrams of the modules, the life of a run and the event loop are in [`docs/design/architecture.md`](docs/design/architecture.md).
-
 ### Concurrency
 
 Matching for a single instrument is strictly single-threaded — price-time priority is a total order, and that is the correct design rather than a limitation. Parallelism lives elsewhere, and four configurations are benchmarked against each other:
@@ -379,10 +377,10 @@ Lightweight. Returns the current state of a run.
 // done
 { "run_id": "r_8f3a1b", "status": "completed" }
 
-// failed — field-level error when possible
+// failed — the run stopped with an error; there is no result to fetch
 { "run_id": "r_8f3a1b", "status": "failed",
-  "error": { "code": "degenerate_market",
-             "message": "book empty >90% of simulated time; add market makers" } }
+  "error": { "code": "simulation_failed",
+             "message": "too many messages at once: use fewer agents, slower timers or a lower arrival rate" } }
 ```
 
 Frontend polls every 500ms. Once `status` is `"running"`, it also begins fetching results for progressive rendering.
@@ -605,7 +603,7 @@ build\api\Debug\market-simulator.exe       # Windows (Visual Studio generator)
 
 Pass a port as the first argument or set `SI_PORT` to use another one. To point the web app at it, set `VITE_MOCK_API=false` in `web/.env.development` and restart `npm run dev`; the dev server proxies `/api` to port 8080.
 
-> **Stub:** `run_simulation` (`gateway/src/run_simulation.cpp`) currently generates a random walk with placeholder statistics, like the web mock. The HTTP layer, config validation and job handling are real; the engine and agents replace the stub behind the same function.
+> **Status:** `run_simulation` runs the real agents and metrics in virtual time (`gateway/src/market_simulation.cpp`). Until the engine exists the book is a simple price-time `sim::FakeBook`, so engine latency in the result is empty; the engine replaces the fake book behind the same loop.
 
 ### Pre-commit Hooks
 
