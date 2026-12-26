@@ -102,6 +102,8 @@ The frontend submits configurations, polls for progress, and renders results. Du
 
 No WebSockets. Five stateless HTTP endpoints handle all communication (see [API](#api) below).
 
+Diagrams of the modules, the life of a run and the event loop are in [`docs/design/architecture.md`](docs/design/architecture.md).
+
 ### Concurrency
 
 Matching for a single instrument is strictly single-threaded — price-time priority is a total order, and that is the correct design rather than a limitation. Parallelism lives elsewhere, and four configurations are benchmarked against each other:
