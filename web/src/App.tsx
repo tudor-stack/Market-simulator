@@ -4,6 +4,8 @@ import type { ApiSchema, SimConfig } from './api/types';
 import { aggregate, availableIntervals, sampleSeries } from './chart/aggregate';
 import { CandleChart, type Overlays } from './chart/CandleChart';
 import { OverlayToggles } from './chart/OverlayToggles';
+import { ComparePanel } from './compare/ComparePanel';
+import { addRun, emptyHistory } from './compare/history';
 import { SchemaForm } from './config/SchemaForm';
 import { configFromSchema, toRunConfig, validateConfig, type ConfigErrors } from './config/schema';
 import { defaultConfig } from './defaultConfig';
@@ -25,6 +27,8 @@ function App() {
   // populations added or removed, a new distribution kind), so they remount
   const [formKey, setFormKey] = useState(0);
   const [intervalNs, setIntervalNs] = useState(1e9);
+  const [history, setHistory] = useState(emptyHistory);
+  const [view, setView] = useState<'run' | 'compare'>('run');
   const [overlays, setOverlays] = useState<Overlays>({ fundamental: true, mid: false, liquidity: true });
 
   useEffect(() => {
@@ -49,6 +53,14 @@ function App() {
   const replaceConfig = (next: SimConfig) => {
     setConfig(next);
     setFormKey((k) => k + 1);
+  };
+
+  // Finished runs are kept, with the config they were started with
+  const startRun = async () => {
+    if (!schema) return;
+    const submitted = toRunConfig(config);
+    const finished = await run.start(submitted);
+    if (finished) setHistory((h) => addRun(h, schema, submitted, finished));
   };
 
   const { result } = run;
@@ -91,42 +103,57 @@ function App() {
           progress={run.progress}
           error={run.error ?? (valid || !schema ? null : 'Fix the highlighted fields to run')}
           canRun={valid}
-          onRun={() => run.start(toRunConfig(config))}
+          onRun={startRun}
           onCancel={run.cancel}
         />
 
-        <div className="chart-toolbar">
-          <div className="toolbar" role="group" aria-label="Candle interval">
-            {intervals.map((iv) => (
-              <button
-                key={iv.ns}
-                className={iv.ns === shownInterval ? 'active' : undefined}
-                onClick={() => setIntervalNs(iv.ns)}
-              >
-                {iv.label}
-              </button>
-            ))}
-          </div>
-          <OverlayToggles value={overlays} onChange={setOverlays} />
+        <div className="toolbar" role="group" aria-label="View">
+          <button className={view === 'run' ? 'active' : undefined} onClick={() => setView('run')}>
+            Current run
+          </button>
+          <button className={view === 'compare' ? 'active' : undefined} onClick={() => setView('compare')}>
+            Compare runs ({history.runs.length})
+          </button>
         </div>
 
-        {result && series ? (
-          <CandleChart
-            bars={bars}
-            series={series}
-            overlays={overlays}
-            intervalNs={shownInterval}
-            priceScale={result.meta.price_scale}
-            tickSize={result.meta.tick_size}
-            follow={run.phase === 'running'}
-          />
+        {view === 'compare' && schema ? (
+          <ComparePanel schema={schema} history={history} onChange={setHistory} />
         ) : (
-          <div className="chart-placeholder">
-            {run.phase === 'idle' ? 'Press Run to start a simulation' : 'Waiting for data...'}
-          </div>
-        )}
+          <>
+            <div className="chart-toolbar">
+              <div className="toolbar" role="group" aria-label="Candle interval">
+                {intervals.map((iv) => (
+                  <button
+                    key={iv.ns}
+                    className={iv.ns === shownInterval ? 'active' : undefined}
+                    onClick={() => setIntervalNs(iv.ns)}
+                  >
+                    {iv.label}
+                  </button>
+                ))}
+              </div>
+              <OverlayToggles value={overlays} onChange={setOverlays} />
+            </div>
 
-        {result && <ResultsPanels result={result} />}
+            {result && series ? (
+              <CandleChart
+                bars={bars}
+                series={series}
+                overlays={overlays}
+                intervalNs={shownInterval}
+                priceScale={result.meta.price_scale}
+                tickSize={result.meta.tick_size}
+                follow={run.phase === 'running'}
+              />
+            ) : (
+              <div className="chart-placeholder">
+                {run.phase === 'idle' ? 'Press Run to start a simulation' : 'Waiting for data...'}
+              </div>
+            )}
+
+            {result && <ResultsPanels result={result} />}
+          </>
+        )}
       </div>
     </main>
   );

@@ -61,7 +61,8 @@ export function useSimulationRun() {
     };
   }, []);
 
-  const start = useCallback(async (config: SimConfig) => {
+  // Resolves with the final result, or null if the run failed or was cancelled
+  const start = useCallback(async (config: SimConfig): Promise<SimResult | null> => {
     const token = ++tokenRef.current;
     const stale = () => token !== tokenRef.current;
     const update = (patch: Partial<RunState>) => {
@@ -84,7 +85,7 @@ export function useSimulationRun() {
       let lastResultAt = 0;
       while (!stale()) {
         const status = await getStatus(run_id);
-        if (stale()) return;
+        if (stale()) return null;
 
         switch (status.status) {
           case 'queued':
@@ -98,15 +99,16 @@ export function useSimulationRun() {
             break;
           case 'completed': {
             const result = await fetchNew();
+            if (stale()) return null;
             update({ phase: 'completed', progress: 1, result });
-            return;
+            return result;
           }
           case 'failed':
             update({ phase: 'failed', error: status.error.message });
-            return;
+            return null;
           case 'cancelled':
             update({ phase: 'cancelled' });
-            return;
+            return null;
         }
         await sleep(STATUS_POLL_MS);
       }
@@ -114,6 +116,7 @@ export function useSimulationRun() {
       const errorField = e instanceof ApiError ? (e.field ?? null) : null;
       update({ phase: 'failed', error: message(e), errorField });
     }
+    return null;
   }, []);
 
   const cancel = useCallback(async () => {
