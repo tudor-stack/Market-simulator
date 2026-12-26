@@ -59,6 +59,11 @@ describe('availableIntervals', () => {
   it('skips intervals that are not multiples of the base interval', () => {
     expect(labels(300e6, 60e9)).toEqual(['15s']);
   });
+
+  it('falls back to the base interval when nothing fits', () => {
+    expect(availableIntervals(700e6, 60e9)).toEqual([{ label: 'Base', ns: 700e6 }]);
+    expect(labels(30e9, 60e9)).toEqual(['Base']);
+  });
 });
 
 describe('sampleSeries', () => {

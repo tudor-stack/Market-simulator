@@ -6,6 +6,7 @@ import { CandleChart, type Overlays } from './chart/CandleChart';
 import { OverlayToggles } from './chart/OverlayToggles';
 import { SchemaForm } from './config/SchemaForm';
 import { configFromSchema, toRunConfig, validateConfig, type ConfigErrors } from './config/schema';
+import { ScenarioPanel } from './config/ScenarioPanel';
 import { defaultConfig } from './defaultConfig';
 import { ResultsPanels } from './results/ResultsPanels';
 import { RunControls } from './run/RunControls';
@@ -66,6 +67,15 @@ function App() {
   return (
     <main className="app">
       <aside className="sidebar">
+        {schema && (
+          <ScenarioPanel
+            schema={schema}
+            config={config}
+            canExport={valid}
+            disabled={active}
+            onLoad={replaceConfig}
+          />
+        )}
         {schema ? (
           <SchemaForm
             key={formKey}

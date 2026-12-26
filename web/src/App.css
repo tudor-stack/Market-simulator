@@ -283,7 +283,8 @@
     font-size: 14px;
 }
 
-    .config-form fieldset {
+    .config-form fieldset,
+    .scenario {
         border: 1px solid var(--border);
         border-radius: 8px;
         padding: 8px 12px 12px;
@@ -293,13 +294,15 @@
         gap: 10px;
     }
 
-    .config-form legend {
+    .config-form legend,
+    .scenario legend {
         padding: 0 4px;
         font-weight: 600;
         color: var(--text-h);
     }
 
-    .config-form fieldset:disabled {
+    .config-form fieldset:disabled,
+    .scenario:disabled {
         opacity: 0.6;
     }
 
@@ -390,6 +393,27 @@
         opacity: 0.5;
         cursor: default;
     }
+
+.scenario {
+    margin-bottom: 14px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.scenario-actions {
+    display: flex;
+    gap: 8px;
+}
+
+    .scenario-actions .field-button {
+        flex: 1;
+        margin-top: 0;
+    }
+
+        .scenario-actions .field-button:disabled {
+            opacity: 0.5;
+            cursor: default;
+        }
 
 .field--check {
     flex-direction: row;
