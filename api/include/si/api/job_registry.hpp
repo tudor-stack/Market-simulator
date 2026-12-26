@@ -35,7 +35,7 @@ public:
     // GET /api/simulations/{id}; nullopt if unknown.
     [[nodiscard]] std::optional<nlohmann::json> status(const std::string& id) const;
 
-    // GET /api/simulations/{id}/result?from=; nullopt if unknown or cancelled.
+    // GET /api/simulations/{id}/result?from=; nullopt if unknown, cancelled or failed.
     [[nodiscard]] std::optional<nlohmann::json> result(const std::string& id,
                                                        std::size_t from) const;
 

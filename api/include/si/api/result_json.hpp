@@ -15,7 +15,7 @@
 
 namespace si::api {
 
-enum class RunState : std::uint8_t { Queued, Running, Completed, Cancelled };
+enum class RunState : std::uint8_t { Queued, Running, Completed, Cancelled, Failed };
 
 // Buckets stored column by column, the same layout the API returns.
 struct ResultColumns {
@@ -41,7 +41,11 @@ struct ResultView {
     std::size_t from;  // first bucket to include
 };
 
-nlohmann::json status_json(const std::string& run_id, RunState state, double progress);
+// `error` is the reason, for RunState::Failed
+nlohmann::json status_json(const std::string& run_id,
+                           RunState state,
+                           double progress,
+                           const std::string& error = "");
 nlohmann::json result_json(const ResultView& r);
 nlohmann::json error_json(const std::string& code,
                           const std::string& message,

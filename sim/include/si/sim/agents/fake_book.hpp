@@ -8,6 +8,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -33,6 +34,9 @@ public:
     void execute(std::int64_t t, const Command& command, Events& out);
 
     [[nodiscard]] BookTop top(std::int64_t t) const;
+
+    // Quantity at each of the best qty.size() levels of one side, 0 past the last
+    void depth(Side side, std::span<std::int64_t> qty) const;
     [[nodiscard]] std::int64_t resting_qty(Side side, std::int64_t price) const;
     [[nodiscard]] bool contains(OrderId id) const { return index_.contains(id); }
 

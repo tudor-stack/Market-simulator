@@ -1,6 +1,7 @@
 #include "si/sim/distribution.hpp"
 
 #include <cmath>
+#include <cstdint>
 #include <variant>
 
 namespace si::sim {
@@ -32,6 +33,15 @@ double sample(const Distribution& dist, Rng& rng) {
             },
         },
         dist);
+}
+
+std::int64_t sample_int(const Distribution& dist, Rng& rng, std::int64_t lo, std::int64_t hi) {
+    const double x = sample(dist, rng);
+    if (x >= static_cast<double>(hi)) {
+        return hi;
+    }
+    // Written so that NaN also ends up at lo
+    return x > static_cast<double>(lo) ? std::llround(x) : lo;
 }
 
 double mean(const Distribution& dist) {

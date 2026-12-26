@@ -62,7 +62,7 @@ void InformedTrader::decide(Commands& out) {
         cancel_resting(out);
         return;
     }
-    const std::int64_t qty = std::max<std::int64_t>(1, std::llround(edge));
+    const std::int64_t qty = std::clamp<std::int64_t>(std::llround(edge), 1, kMaxOrderQty);
 
     if (rng().bernoulli(params_.aggression)) {
         cancel_resting(out);

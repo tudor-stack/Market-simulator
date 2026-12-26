@@ -88,7 +88,7 @@ describe('validateConfig', () => {
       min_ns: 500,
       max_ns: 100,
     });
-    expect(validateConfig(schema, config)['populations[0].feed_latency.max_ns']).toBe('must be at least 500');
+    expect(validateConfig(schema, config)['populations[0].feed_latency.max_ns']).toMatch(/^must be between 500 and /);
   });
 
   it('keeps the base candle within the duration', () => {

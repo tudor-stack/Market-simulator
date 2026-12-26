@@ -52,6 +52,10 @@ struct Command {
 
 using Commands = std::vector<Command>;
 
+// Largest order an agent sends, lots. Keeps sums of quantities far from the
+// int64 range whatever the size distribution or edge.
+inline constexpr std::int64_t kMaxOrderQty = 1'000'000;
+
 // Best levels as the agent's feed delivered them. A price of 0 means that
 // side is empty.
 struct BookTop {
@@ -79,7 +83,8 @@ struct Fill {
     Side side = Side::Buy;
     std::int64_t price = 0;
     std::int64_t qty = 0;
-    bool done = false;  // nothing left resting (filled, or the IOC/market rest cancelled)
+    bool done = false;   // nothing left resting (filled, or the IOC/market rest cancelled)
+    bool maker = false;  // the order was resting (pays the maker fee)
 };
 
 // Returned as the next wakeup time when an agent doesn't need one

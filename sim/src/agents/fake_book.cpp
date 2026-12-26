@@ -28,7 +28,7 @@ std::int64_t FakeBook::match(std::int64_t t, const Command& c, Levels& levels, E
         remaining -= qty;
 
         out.prints.push_back({t, price, qty, c.side});
-        out.fills.push_back({maker.id, opposite(c.side), price, qty, maker.qty == 0});
+        out.fills.push_back({maker.id, opposite(c.side), price, qty, maker.qty == 0, true});
         out.fills.push_back({c.id, c.side, price, qty, false});
 
         if (maker.qty == 0) {
@@ -106,6 +106,23 @@ BookTop FakeBook::top(std::int64_t t) const {
         }
     }
     return b;
+}
+
+void FakeBook::depth(Side side, std::span<std::int64_t> qty) const {
+    std::ranges::fill(qty, 0);
+    auto fill = [&](const auto& levels) {
+        std::size_t i = 0;
+        for (auto it = levels.begin(); it != levels.end() && i < qty.size(); ++it, ++i) {
+            for (const Resting& r : it->second) {
+                qty[i] += r.qty;
+            }
+        }
+    };
+    if (side == Side::Buy) {
+        fill(bids_);
+    } else {
+        fill(asks_);
+    }
 }
 
 std::int64_t FakeBook::resting_qty(Side side, std::int64_t price) const {

@@ -54,9 +54,9 @@ protected:
     [[nodiscard]] std::int64_t reference() const { return reference_; }
     [[nodiscard]] const BookTop& book() const { return book_; }
 
-    // A size drawn from a distribution, in whole lots, at least 1
+    // A size drawn from a distribution, in whole lots, 1 to kMaxOrderQty
     std::int64_t draw_size(const Distribution& dist) {
-        return std::max<std::int64_t>(1, std::llround(sample(dist, rng_)));
+        return sample_int(dist, rng_, 1, kMaxOrderQty);
     }
 
     Rng& rng() { return rng_; }

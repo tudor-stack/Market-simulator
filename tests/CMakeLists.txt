@@ -42,9 +42,16 @@ add_executable(analytics_tests
 
 target_link_libraries(analytics_tests PRIVATE GTest::gtest_main si::analytics)
 
+add_executable(gateway_tests
+    simulation_test.cpp
+)
+
+target_link_libraries(gateway_tests PRIVATE GTest::gtest_main si::gateway)
+
 include(GoogleTest)
 gtest_discover_tests(engine_tests)
 gtest_discover_tests(api_tests)
 gtest_discover_tests(sim_tests)
 gtest_discover_tests(bench_tests)
 gtest_discover_tests(analytics_tests)
+gtest_discover_tests(gateway_tests)

@@ -5,6 +5,13 @@
 
 namespace si::sim {
 
+namespace {
+
+constexpr std::int64_t kMaxDepthTicks = 1'000'000;
+constexpr double kLongestWaitNs = 1e15;  // over 11 days, longer than any run
+
+}  // namespace
+
 NoiseTrader::NoiseTrader(std::uint32_t index,
                          Rng rng,
                          std::int64_t reference_price,
@@ -21,9 +28,12 @@ std::int64_t NoiseTrader::next_arrival(std::int64_t now) {
     if (params_.arrival_rate_per_sec <= 0.0) {
         return kNever;
     }
-    const double wait_sec = rng().exponential(params_.arrival_rate_per_sec);
+    const double wait_ns = rng().exponential(params_.arrival_rate_per_sec) * 1e9;
+    if (wait_ns > kLongestWaitNs) {
+        return kNever;
+    }
     // At least 1 ns, so two arrivals never land on the same instant
-    return now + std::max<std::int64_t>(1, std::llround(wait_sec * 1e9));
+    return now + std::max<std::int64_t>(1, std::llround(wait_ns));
 }
 
 std::int64_t NoiseTrader::on_wakeup(std::int64_t now, Commands& out) {
@@ -37,7 +47,7 @@ std::int64_t NoiseTrader::on_wakeup(std::int64_t now, Commands& out) {
 
     // Levels behind the touch on its own side; an empty side counts from one
     // tick off the reference price
-    const auto depth = std::max<std::int64_t>(0, std::llround(sample(params_.depth_dist, rng())));
+    const std::int64_t depth = sample_int(params_.depth_dist, rng(), 0, kMaxDepthTicks);
     const BookTop& top = book();
     std::int64_t price = 0;
     if (side == Side::Buy) {

@@ -4,6 +4,7 @@
 // Plain value types; sampling goes through an explicit Rng so the caller
 // decides which stream is used.
 
+#include <cstdint>
 #include <variant>
 
 #include "si/sim/rng.hpp"
@@ -37,6 +38,10 @@ struct Geometric {
 using Distribution = std::variant<Lognormal, Uniform, Constant, Geometric>;
 
 double sample(const Distribution& dist, Rng& rng);
+
+// A draw rounded to a whole number and kept in [lo, hi]. Long tails (a large
+// sigma, a tiny p) can give values no integer holds, so they are cut here.
+std::int64_t sample_int(const Distribution& dist, Rng& rng, std::int64_t lo, std::int64_t hi);
 
 // Expected value, for tests and sanity checks.
 double mean(const Distribution& dist);

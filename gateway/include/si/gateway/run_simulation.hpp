@@ -3,9 +3,9 @@
 // The boundary between the HTTP shell and the simulation. Everything above
 // (api/) only calls run_simulation; everything below is the project.
 //
-// Current implementation is a STUB: it produces a plausible random walk around
-// a latent V(t) with fake engine statistics, so the API and the web client can
-// be built end to end before the engine and agents exist.
+// Runs the agents against the book in virtual time (MarketSimulation). Until
+// the engine (#50) exists the book is sim::FakeBook and engine latency is not
+// measured.
 
 #include <optional>
 
@@ -25,15 +25,15 @@ public:
     RunSink& operator=(RunSink&&) = delete;
     virtual ~RunSink() = default;
 
-    // Polled between buckets; returning true stops the run early.
+    // Polled before every event; returning true stops the run early.
     [[nodiscard]] virtual bool cancelled() const = 0;
 
     // One finished bucket, the cumulative engine counters, and progress (0..1).
     virtual void append(const Bucket& bucket, const EngineCounters& counters, double progress) = 0;
 };
 
-// How long a run takes in wall time. The stub has no real work to do, so it
-// paces itself to make progressive rendering visible. All zero = no waiting.
+// Minimum wall time for a run, so short runs still render progressively.
+// A run that is slower than this never waits. All zero = no waiting.
 struct RunPace {
     double wall_ms_per_sim_second = 100.0;  // 60 s horizon -> 6 s
     double min_wall_ms = 3'000.0;
