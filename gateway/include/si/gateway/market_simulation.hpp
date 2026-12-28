@@ -28,11 +28,13 @@
 // Until the engine (#50) exists, the book is sim::FakeBook.
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <functional>
 #include <optional>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -88,6 +90,30 @@ private:
     std::int64_t window_ns_;
     std::int64_t next_ = 0;
     std::deque<Point> points_;
+};
+
+// First in, first out, in one block of memory. A deque takes over 500 bytes even
+// when empty, too much for one per agent.
+template <class T>
+class Inbox {
+public:
+    [[nodiscard]] bool empty() const { return head_ == items_.size(); }
+    [[nodiscard]] const T& front() const { return items_[head_]; }
+
+    void push(T item) {
+        // Moves what is left to the start once that is less than half
+        if (head_ > 0 && head_ >= items_.size() - head_) {
+            items_.erase(items_.begin(), items_.begin() + static_cast<std::ptrdiff_t>(head_));
+            head_ = 0;
+        }
+        items_.push_back(std::move(item));
+    }
+
+    void pop() { ++head_; }
+
+private:
+    std::vector<T> items_;
+    std::size_t head_ = 0;
 };
 
 class MarketSimulation {
@@ -147,16 +173,19 @@ private:
     struct BookUpdate {
         sim::BookTop book;
     };
-    struct TradeUpdate {
-        sim::Print print;
-    };
-    struct FillUpdate {
-        sim::Fill fill;
-    };
-    using Message = std::variant<Wakeup, Signal, Arrive, BookUpdate, TradeUpdate, FillUpdate>;
+    using Message = std::variant<Wakeup, Signal, Arrive, BookUpdate>;
     struct Event {
         std::uint32_t agent;
         Message what;
+    };
+
+    // Trades and own fills change what an agent knows, but it never acts on them
+    // right away. They are 40% of all messages, so they skip the queue and wait
+    // in the agent's inbox until something it does act on reaches it.
+    struct Note {
+        std::int64_t t;
+        std::uint64_t seq;  // from the queue, so equal times keep their order
+        std::variant<sim::Print, sim::Fill> what;
     };
 
     // --- Per agent ----------------------------------------------------------
@@ -167,9 +196,8 @@ private:
         sim::Rng latency_rng;
         OrderedChannel to_book;
         OrderedChannel to_agent;
-        bool push_book = false;    // market makers, informed
-        bool push_trades = false;  // momentum
-        bool pull_book = false;    // noise
+        Inbox<Note> inbox;
+        bool pull_book = false;  // noise
         std::int64_t signal_period_ns = 0;
         std::int64_t signal_delay_ns = 0;
     };
@@ -197,14 +225,21 @@ private:
     // Handles every event before `end`; false if `stop` said yes
     bool run_until(std::int64_t end, const std::function<bool()>& stop);
     void start_measuring();  // end of the burn-in
-    void handle(std::int64_t now, Event& event);
+    void handle(std::int64_t now, std::uint64_t seq, Event& event);
     void send(std::int64_t now, std::uint32_t agent);
     void execute(std::int64_t now, const sim::Command& command);
     void on_book_changed(std::int64_t now);
     void record_fill(std::int64_t now, const sim::Fill& fill);
     // Sends a message to an agent over its feed (after its feed latency)
     void deliver(std::int64_t now, std::uint32_t agent, Message what);
-    void check_size() const;  // throws past kMaxHeld
+    // Same, for what goes to the inbox
+    void note(std::int64_t now, std::uint32_t agent, std::variant<sim::Print, sim::Fill> what);
+    // Hands the agent the notes that reached it before the event (t, seq)
+    void read_notes(AgentSlot& slot, std::int64_t t, std::uint64_t seq);
+    // Throws past kMaxHeld. Once per command: only those add to the book history
+    // and the fills. The queue also grows with what agents send, so its size is
+    // checked at every event.
+    void check_size() const;
     [[nodiscard]] sim::BookTop book_seen_at(std::int64_t t) const;
     [[nodiscard]] double final_mid() const;
 
@@ -215,9 +250,13 @@ private:
     std::int64_t bucket_ = 0;
 
     std::vector<AgentSlot> agents_;
+    std::vector<std::uint32_t>
+        push_book_;  // agents sent every book change: market makers, informed
+    std::vector<std::uint32_t> push_trades_;  // agents sent every trade: momentum
     std::vector<Ledger> ledgers_;
     sim::Commands pending_;  // commands from the handler being run
     sim::EventQueue<Event> queue_;
+    std::size_t notes_ = 0;  // in all inboxes
     sim::FakeBook book_;
     sim::FakeBook::Events book_events_;
     std::deque<sim::BookTop> book_history_;

@@ -249,6 +249,15 @@ TEST(EventQueue, InterleavedPushesStayOrdered) {
     }
 }
 
+TEST(EventQueue, TakenSequenceNumbersKeepTheirPlace) {
+    si::sim::EventQueue<int> q;
+    q.push(5, 0);
+    const std::uint64_t between = q.take_seq();
+    q.push(5, 1);
+    EXPECT_LT(q.pop().seq, between);
+    EXPECT_GT(q.pop().seq, between);
+}
+
 TEST(EventQueue, RejectsEventsInThePast) {
     si::sim::EventQueue<int> q;
     q.push(100, 1);

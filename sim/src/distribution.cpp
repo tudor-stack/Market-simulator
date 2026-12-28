@@ -12,6 +12,14 @@ struct Overloaded : Fs... {
     using Fs::operator()...;
 };
 
+// std::llround without the library call; x must fit in an int64. Halves go away
+// from zero, and x - whole is exact, so the result is always the same.
+std::int64_t round_half_away(double x) {
+    const auto whole = static_cast<std::int64_t>(x);
+    const double rest = x - static_cast<double>(whole);
+    return whole + static_cast<std::int64_t>(rest >= 0.5) - static_cast<std::int64_t>(rest <= -0.5);
+}
+
 }  // namespace
 
 Lognormal Lognormal::from_median(double median, double sigma) {
@@ -41,7 +49,7 @@ std::int64_t sample_int(const Distribution& dist, Rng& rng, std::int64_t lo, std
         return hi;
     }
     // Written so that NaN also ends up at lo
-    return x > static_cast<double>(lo) ? std::llround(x) : lo;
+    return x > static_cast<double>(lo) ? round_half_away(x) : lo;
 }
 
 double mean(const Distribution& dist) {
