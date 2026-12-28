@@ -592,6 +592,8 @@ In dev, the API is served by an in-browser mock (`web/src/mocks`), so no backend
 | `npm run build` | Type-checks and builds to `web/dist` |
 | `npm run preview` | Serves the production build locally |
 
+The app has three views: the current run, a comparison of the last five runs, and a sweep. The sweep runs the form's config up to 10 times over a range of one numeric parameter, with the same seed, and plots any market quality or agent metric against it.
+
 Use `npm ci`, not `npm install`, after pulling: it installs exactly what is in the lockfile and does not modify it. Web source files must be saved as UTF-8; other encodings break the build.
 
 ### Run the API Server

@@ -20,7 +20,7 @@ export interface Group {
   rows: Row[];
 }
 
-interface Metric<T> {
+export interface Metric<T> {
   label: string;
   get: (x: T) => number;
   format: (x: number) => string;
@@ -34,7 +34,7 @@ const points = (x: number) => `${fmtNum(x * 100, 1)} pp`;
 // Volatility per sample is tiny, so fixed decimals would hide the difference
 const significant = (x: number) => x.toLocaleString('en-US', { maximumSignificantDigits: 3 });
 
-const QUALITY: Metric<MarketQuality>[] = [
+export const QUALITY: Metric<MarketQuality>[] = [
   { label: 'Time-weighted spread', get: (q) => q.time_weighted_spread_ticks, format: ticks },
   { label: 'Effective spread', get: (q) => q.effective_spread_bps, format: bps },
   { label: 'Realized spread', get: (q) => q.realized_spread_bps, format: bps },
@@ -45,7 +45,7 @@ const QUALITY: Metric<MarketQuality>[] = [
   { label: 'Median time to fill', get: (q) => q.median_time_to_fill_ns, format: fmtDuration },
 ];
 
-const AGENTS: Metric<AgentStats>[] = [
+export const AGENTS: Metric<AgentStats>[] = [
   { label: 'P&L mean', get: (a) => a.pnl_mean, format: fmtNum },
   { label: 'P&L std', get: (a) => a.pnl_std, format: fmtNum },
   { label: 'P&L total', get: (a) => a.pnl_total, format: fmtNum },

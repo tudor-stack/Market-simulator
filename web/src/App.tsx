@@ -13,6 +13,9 @@ import { defaultConfig } from './defaultConfig';
 import { ResultsPanels } from './results/ResultsPanels';
 import { RunControls } from './run/RunControls';
 import { isActive, useSimulationRun } from './run/useSimulationRun';
+import { defaultSetup } from './sweep/sweep';
+import { SweepPanel } from './sweep/SweepPanel';
+import { useSweep } from './sweep/useSweep';
 import './App.css';
 
 function randomSeed(): number {
@@ -21,6 +24,7 @@ function randomSeed(): number {
 
 function App() {
   const run = useSimulationRun();
+  const sweep = useSweep();
   const [schema, setSchema] = useState<ApiSchema | null>(null);
   const [schemaError, setSchemaError] = useState<string | null>(null);
   const [config, setConfig] = useState<SimConfig>(defaultConfig);
@@ -29,7 +33,8 @@ function App() {
   const [formKey, setFormKey] = useState(0);
   const [intervalNs, setIntervalNs] = useState(1e9);
   const [history, setHistory] = useState(emptyHistory);
-  const [view, setView] = useState<'run' | 'compare'>('run');
+  const [view, setView] = useState<'run' | 'compare' | 'sweep'>('run');
+  const [sweepSetup, setSweepSetup] = useState(defaultSetup);
   const [overlays, setOverlays] = useState<Overlays>({ fundamental: true, mid: false, liquidity: true });
 
   useEffect(() => {
@@ -112,7 +117,7 @@ function App() {
           phase={run.phase}
           progress={run.progress}
           error={run.error ?? (valid || !schema ? null : 'Fix the highlighted fields to run')}
-          canRun={valid}
+          canRun={valid && !sweep.active}
           onRun={startRun}
           onCancel={run.cancel}
         />
@@ -124,10 +129,22 @@ function App() {
           <button className={view === 'compare' ? 'active' : undefined} onClick={() => setView('compare')}>
             Compare runs ({history.runs.length})
           </button>
+          <button className={view === 'sweep' ? 'active' : undefined} onClick={() => setView('sweep')}>
+            Sweep
+          </button>
         </div>
 
         {view === 'compare' && schema ? (
           <ComparePanel schema={schema} history={history} onChange={setHistory} />
+        ) : view === 'sweep' && schema ? (
+          <SweepPanel
+            schema={schema}
+            config={config}
+            sweep={sweep}
+            busy={active}
+            setup={sweepSetup}
+            onSetup={setSweepSetup}
+          />
         ) : (
           <>
             <div className="chart-toolbar">

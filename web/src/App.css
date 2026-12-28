@@ -525,3 +525,94 @@
 .compare-chart {
     height: 320px;
 }
+
+.sweep-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+    .sweep-form .field {
+        flex: 1 1 110px;
+    }
+
+    .sweep-form .sweep-param {
+        flex: 2 1 220px;
+    }
+
+.sweep-controls {
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+.sweep-metric {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+    .sweep-metric .field {
+        flex: 0 1 260px;
+    }
+
+.sweep-chart {
+    margin: 8px 0 0;
+}
+
+    .sweep-chart figcaption {
+        font-size: 13px;
+        color: var(--text-h);
+    }
+
+    .sweep-chart svg {
+        display: block;
+        width: 100%;
+        min-width: 560px;
+        height: auto;
+    }
+
+    .sweep-chart text {
+        font-size: 12px;
+        fill: var(--text);
+    }
+
+    .sweep-chart .sweep-axis {
+        fill: var(--text-h);
+    }
+
+.sweep-grid {
+    stroke: var(--border);
+}
+
+.sweep-line {
+    fill: none;
+    stroke: #2a78d6;
+    stroke-width: 2;
+}
+
+.sweep-dot {
+    fill: #2a78d6;
+    stroke: var(--bg);
+    stroke-width: 2;
+}
+
+.sweep-hit {
+    fill: transparent;
+}
+
+.sweep-chart-empty {
+    height: 280px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+}
+
+.sweep-selected td {
+    font-weight: 600;
+}
