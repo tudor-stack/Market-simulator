@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -119,12 +120,31 @@ TEST(Schema, DefaultsAreAccepted) {
 }
 
 TEST(Schema, GlobalRangesMatchTheParser) {
-    const json base = default_config();
     for (const auto& p : schema()["params"]) {
         if (p["type"] == "int" || p["type"] == "float") {
+            json base = default_config();
+            if (p["path"] == "burn_in_ns") {  // at most half the duration
+                base["horizon_ns"] = 86'400'000'000'000;
+            }
             check_range(base, pointer(p["path"]), p["path"], p);
         }
     }
+}
+
+TEST(Schema, BurnInIsAtMostHalfTheDuration) {
+    json body = default_config();
+    body["horizon_ns"] = 300'000'000'000;
+    body["burn_in_ns"] = 150'000'000'000;
+    EXPECT_EQ(si::api::parse_config(body).burn_in_ns, 150'000'000'000);
+    body["burn_in_ns"] = 150'000'000'001;
+    expect_rejected(body, "burn_in_ns", "more than half the duration");
+}
+
+// Configs saved before the field existed must still run
+TEST(Schema, BurnInCanBeLeftOut) {
+    json body = default_config();
+    body.erase("burn_in_ns");
+    EXPECT_EQ(si::api::parse_config(body).burn_in_ns, 0);
 }
 
 TEST(Schema, EveryChoiceIsAcceptedAndOthersAreNot) {
@@ -255,6 +275,9 @@ json config_at(const std::string& bound) {
     };
     set_all(config, schema()["params"]);
     config["base_interval_ns"] = 1'000'000'000;
+    if (bound == "max") {
+        config["burn_in_ns"] = config["horizon_ns"].get<std::int64_t>() / 2;
+    }
 
     const auto& agents = schema()["agents"];
     for (std::size_t i = 0; i < agents.size(); ++i) {

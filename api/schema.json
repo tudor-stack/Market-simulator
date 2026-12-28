@@ -34,6 +34,24 @@
       ]
     },
     {
+      "path": "burn_in_ns",
+      "label": "Burn-in",
+      "group": "simulation",
+      "type": "int",
+      "default": 0,
+      "min": 0,
+      "max": 43200000000000,
+      "unit": "ns",
+      "choices": [
+        { "label": "None", "value": 0 },
+        { "label": "1 s", "value": 1000000000 },
+        { "label": "5 s", "value": 5000000000 },
+        { "label": "10 s", "value": 10000000000 },
+        { "label": "30 s", "value": 30000000000 }
+      ],
+      "description": "Simulated before the duration so the book can fill, and left out of every result; at most half the duration"
+    },
+    {
       "path": "base_interval_ns",
       "label": "Base candle",
       "group": "simulation",

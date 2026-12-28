@@ -97,6 +97,13 @@ describe('validateConfig', () => {
     expect(validateConfig(schema, { ...config, base_interval_ns: 120e9 }).base_interval_ns).toBeDefined();
   });
 
+  it('keeps the burn-in within half the duration', () => {
+    expect(validateConfig(schema, { ...defaultConfig, burn_in_ns: 30e9 })).toEqual({});
+    expect(validateConfig(schema, { ...defaultConfig, burn_in_ns: 31e9 })).toEqual({
+      burn_in_ns: 'must be at most half the duration',
+    });
+  });
+
   it('requires at least one agent', () => {
     expect(validateConfig(schema, withCounts([0, 0, 0, 0])).populations).toBe('add at least one agent');
   });

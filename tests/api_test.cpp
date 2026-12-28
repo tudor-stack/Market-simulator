@@ -25,6 +25,7 @@ json example_config() {
     return json::parse(R"({
       "seed": 42,
       "horizon_ns": 60000000000,
+      "burn_in_ns": 0,
       "base_interval_ns": 100000000,
       "instrument": { "tick_size": 1, "initial_price": 10000, "lot_size": 1, "price_band_ticks": 5000 },
       "fundamental": { "volatility_per_sec": 0.0002, "jump_rate_per_sec": 0.0, "jump_size": 0.0 },
@@ -292,6 +293,39 @@ TEST(JobRegistry, FundamentalSeriesComesFromSim) {
         ASSERT_EQ(fundamental[i].get<std::int64_t>(), std::llround(expected.value_at(t)))
             << "bucket " << i;
     }
+}
+
+TEST(JobRegistry, BurnInIsReportedAndLeftOut) {
+    si::api::JobRegistry jobs(kInstant);
+    json body = small_config();
+    body["burn_in_ns"] = 10'000'000'000;
+    const auto id = jobs.submit(si::api::parse_config(body), body);
+    ASSERT_TRUE(eventually([&] { return jobs.status(id)->at("status") == "completed"; }));
+
+    const json result = *jobs.result(id, 0);
+    EXPECT_EQ(result["meta"]["burn_in_ns"], 10'000'000'000);
+    EXPECT_EQ(result["meta"]["horizon_ns"], 60'000'000'000);
+    ASSERT_EQ(result["candles"]["t"].size(), 600U);
+    EXPECT_EQ(result["candles"]["t"][0], 0);
+    EXPECT_GT(result["series"]["depth_bid"][0], 0);
+    EXPECT_GT(result["series"]["depth_ask"][0], 0);
+}
+
+// It can be hours long: the progress bar moves, and Cancel works, inside it
+TEST(JobRegistry, BurnInShowsProgressAndCanBeCancelled) {
+    si::api::JobRegistry jobs(kInstant);
+    json body = example_config();
+    body["horizon_ns"] = 86'400'000'000'000;
+    body["burn_in_ns"] = 43'200'000'000'000;
+    const auto id = jobs.submit(si::api::parse_config(body), body);
+    ASSERT_TRUE(eventually([&] { return jobs.status(id)->value("progress", 0.0) > 0.0; }));
+    EXPECT_LT(jobs.status(id)->at("progress"), 1.0 / 3);
+    EXPECT_TRUE((*jobs.result(id, 0))["candles"]["t"].empty());
+
+    EXPECT_EQ(jobs.cancel(id)->at("status"), "cancelled");
+    const json next_body = small_config();
+    const auto next = jobs.submit(si::api::parse_config(next_body), next_body);
+    EXPECT_TRUE(eventually([&] { return jobs.status(next)->at("status") != "queued"; }));
 }
 
 TEST(JobRegistry, CancelDiscardsResult) {

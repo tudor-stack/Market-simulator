@@ -14,7 +14,7 @@
 //     24  8  config hash (the number in the API's "fnv64-..." config_hash)
 //     32  8  number of records; all ones until the writer has finished
 //   then one 40-byte record per command
-//     0   8  arrival at the book, ns since the start of the run
+//     0   8  arrival at the book, ns since the start of the run (or its burn-in)
 //     8   8  order id
 //     16  8  price, ticks
 //     24  8  quantity, lots

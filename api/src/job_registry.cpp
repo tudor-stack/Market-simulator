@@ -50,6 +50,11 @@ public:
 
     [[nodiscard]] bool cancelled() const override { return job_.state != RunState::Running; }
 
+    void burn_in_progress(double progress) override {
+        const std::scoped_lock lock(job_.mutex);
+        job_.progress = progress;
+    }
+
     void append(const gw::Bucket& bucket,
                 const gw::EngineCounters& counters,
                 double progress) override {

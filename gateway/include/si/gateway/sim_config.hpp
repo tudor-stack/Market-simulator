@@ -71,7 +71,8 @@ enum class Threading : std::uint8_t { A, B, C, D };
 
 struct SimConfig {
     std::uint64_t seed = 0;
-    std::int64_t horizon_ns = 0;
+    std::int64_t burn_in_ns = 0;  // simulated before the horizon, not measured
+    std::int64_t horizon_ns = 0;  // measured time
     std::int64_t base_interval_ns = 0;
     Instrument instrument{};
     Fundamental fundamental{};

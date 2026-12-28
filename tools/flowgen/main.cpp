@@ -35,8 +35,12 @@ void record(const std::string& config_path, const std::string& tape_path) {
     tape.finish();
 
     const auto& counters = simulation.counters();
-    std::cout << tape_path << ": " << tape.count() << " commands (" << counters.orders
-              << " orders, " << counters.cancels << " cancels), " << counters.trades << " trades\n";
+    std::cout << tape_path << ": " << tape.count() << " commands\n";
+    if (config.burn_in_ns > 0) {
+        std::cout << "after the burn-in: ";
+    }
+    std::cout << counters.orders << " orders, " << counters.cancels << " cancels, "
+              << counters.trades << " trades\n";
 }
 
 }  // namespace

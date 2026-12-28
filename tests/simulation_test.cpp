@@ -4,7 +4,10 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
+#include <map>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "si/bench/flow_tape.hpp"
@@ -216,6 +219,211 @@ std::int64_t samples(const LatencyHistogram& h) {
         n += c;
     }
     return n;
+}
+
+// --- Burn-in ---------------------------------------------------------------------
+
+// Nothing may change in the market itself: 10 s of burn-in and 20 s of run are
+// the last 20 s of a 30 s run
+TEST(BurnIn, GivesTheRestOfALongerRun) {
+    constexpr std::int64_t kBurnIn = 10 * kSec;
+    SimConfig config = make_config(9, 20);
+    config.burn_in_ns = kBurnIn;
+    const RunResult burned = run(config);
+    const RunResult whole = run(make_config(9, 30));
+
+    const auto skipped = static_cast<std::ptrdiff_t>(kBurnIn / config.base_interval_ns);
+    ASSERT_EQ(burned.buckets.size(), 200U);
+    std::vector<Bucket> rest(whole.buckets.begin() + skipped, whole.buckets.end());
+    for (Bucket& b : rest) {
+        b.t -= kBurnIn;  // times start at 0 after the burn-in
+    }
+    EXPECT_EQ(burned.buckets.front().t, 0);
+    EXPECT_TRUE(same_buckets(burned.buckets, rest));
+
+    const EngineCounters& before = whole.counters[static_cast<std::size_t>(skipped) - 1];
+    const EngineCounters& all = whole.counters.back();
+    const EngineCounters& counted = burned.counters.back();
+    EXPECT_GT(before.total(), 0);
+    EXPECT_EQ(counted.orders, all.orders - before.orders);
+    EXPECT_EQ(counted.cancels, all.cancels - before.cancels);
+    EXPECT_EQ(counted.trades, all.trades - before.trades);
+    EXPECT_EQ(samples(burned.summary.latency.overall), counted.total());
+}
+
+// The point of it: without one the book starts empty
+TEST(BurnIn, FirstBucketHasATwoSidedBook) {
+    SimConfig config = make_config(10);
+    // Slow enough that nobody has quoted by the end of the first bucket
+    for (Population& p : config.populations) {
+        p.order_latency = sim::Constant{150'000'000.0};
+    }
+    const Bucket cold = run(config).buckets.front();
+    EXPECT_EQ(cold.depth_bid, 0);
+    EXPECT_EQ(cold.depth_ask, 0);
+
+    config.burn_in_ns = 5 * kSec;
+    const Bucket warm = run(config).buckets.front();
+    EXPECT_GT(warm.depth_bid, 0);
+    EXPECT_GT(warm.depth_ask, 0);
+    EXPECT_GT(warm.spread_ticks, 0);
+}
+
+TEST(BurnIn, AgentStatsCountOnlyWhatFollows) {
+    SimConfig config = make_config(11);
+    config.burn_in_ns = 10 * kSec;
+    const RunResult r = run(config);
+
+    std::int64_t market_volume = 0;
+    std::int64_t trades = 0;
+    for (const Bucket& b : r.buckets) {
+        market_volume += b.volume;
+        trades += b.trades;
+    }
+    EXPECT_EQ(r.counters.back().trades, trades);
+
+    std::int64_t volume = 0;
+    double pnl = 0.0;
+    double fees = 0.0;
+    double largest = 0.0;
+    for (const AgentStats& a : r.summary.agents) {
+        volume += a.volume;
+        pnl += a.pnl_total;
+        fees += a.fees_paid;
+        largest = std::max(largest, std::abs(a.pnl_total));
+        EXPECT_LE(a.fill_ratio, 1.0);
+    }
+    EXPECT_EQ(volume, 2 * market_volume);
+    // Positions from the burn-in would break this: one side's cash is gone
+    EXPECT_NEAR(pnl + fees, 0.0, 1e-9 * std::max(1.0, largest) + 1e-3);
+}
+
+TEST(BurnIn, MarketQualityStartsAfterIt) {
+    SimConfig config = make_config(14);
+    config.burn_in_ns = 10 * kSec;
+    const RunResult r = run(config);
+
+    double sum = 0.0;
+    double squares = 0.0;
+    for (std::size_t i = 1; i < r.buckets.size(); ++i) {
+        const double x = std::log(static_cast<double>(r.buckets[i].mid) /
+                                  static_cast<double>(r.buckets[i - 1].mid));
+        sum += x;
+        squares += x * x;
+    }
+    const auto n = static_cast<double>(r.buckets.size() - 1);
+    const double variance = (squares - sum * sum / n) / (n - 1.0);
+    EXPECT_NEAR(r.summary.market_quality.realized_volatility, std::sqrt(variance), 1e-9);
+}
+
+// Works out the order statistics again from the recorded commands
+TEST(BurnIn, OrderStatsMatchTheTape) {
+    SimConfig config = make_config(15);
+    config.burn_in_ns = 10 * kSec;
+    const std::int64_t end = config.burn_in_ns + config.horizon_ns;
+    const auto path = std::filesystem::temp_directory_path() / "si_burn_in_test.tape";
+    MarketSimulation simulation(config);
+    si::bench::FlowTapeWriter writer(path, config.seed, 0);
+    simulation.record_to(&writer);
+    while (!simulation.done()) {
+        simulation.next_bucket();
+    }
+    writer.finish();
+    const SimSummary summary = simulation.summary();
+    const si::bench::FlowTape tape = si::bench::read_flow_tape(path);
+    std::filesystem::remove(path);
+
+    struct Measured {
+        std::int64_t t;
+        sim::Fill fill;
+    };
+    std::vector<std::pair<std::int64_t, double>> mids;  // every two-sided book
+    std::vector<Measured> fills;                        // after the burn-in
+    std::map<sim::OrderId, std::int64_t> open;          // unfilled limits sent after it
+    std::vector<std::int64_t> times_to_fill;
+    std::int64_t sent = 0;
+    sim::FakeBook book;
+    sim::FakeBook::Events events;
+    for (const auto& [t, command] : tape.records) {
+        const bool measured = t >= config.burn_in_ns;
+        if (measured && command.type == sim::CommandType::Limit) {
+            ++sent;
+            open[command.id] = t;
+        }
+        events.clear();
+        book.execute(t, command, events);
+        for (const sim::Fill& fill : events.fills) {
+            if (measured && fill.qty > 0) {
+                fills.push_back({t, fill});
+                if (const auto it = open.find(fill.id); it != open.end()) {
+                    times_to_fill.push_back(t - it->second);
+                    open.erase(it);
+                }
+            }
+        }
+        if (const sim::BookTop top = book.top(t); top.two_sided()) {
+            mids.emplace_back(t, top.mid());
+        }
+    }
+
+    ASSERT_FALSE(times_to_fill.empty());
+    EXPECT_DOUBLE_EQ(summary.market_quality.fill_ratio,
+                     static_cast<double>(times_to_fill.size()) / static_cast<double>(sent));
+    std::ranges::sort(times_to_fill);
+    EXPECT_EQ(summary.market_quality.median_time_to_fill_ns,
+              times_to_fill[times_to_fill.size() / 2]);
+
+    std::uint32_t first = 0;  // index of the population's first agent
+    for (const AgentStats& stats : summary.agents) {
+        const auto last = first + static_cast<std::uint32_t>(stats.count);
+        double sum = 0.0;
+        double qty = 0.0;
+        for (const auto& [t, fill] : fills) {
+            const std::uint32_t owner = sim::agent_of(fill.id);
+            if (owner < first || owner >= last || t + kSec > end) {
+                continue;
+            }
+            const auto after = std::ranges::upper_bound(
+                mids, t + kSec, {}, &std::pair<std::int64_t, double>::first);
+            const auto q = static_cast<double>(fill.qty);
+            sum += q * sim::sign(fill.side) *
+                   (std::prev(after)->second - static_cast<double>(fill.price));
+            qty += q;
+        }
+        ASSERT_GT(qty, 0.0);
+        EXPECT_NEAR(stats.markout_1s_ticks, sum / qty, 1e-9);
+        first = last;
+    }
+}
+
+// Shorter than a bucket, and not a multiple of one
+TEST(BurnIn, CanHaveAnyLength) {
+    for (const std::int64_t length : {std::int64_t{1}, 30 * kMs, 1'234 * kMs + 567}) {
+        SimConfig config = make_config(12, 5);
+        config.burn_in_ns = length;
+        const RunResult r = run(config);
+        ASSERT_EQ(r.buckets.size(), 50U);
+        EXPECT_EQ(r.buckets.front().t, 0);
+        EXPECT_EQ(r.buckets.back().t, 4'900 * kMs);
+    }
+}
+
+TEST(BurnIn, StopsWhenAskedAndReportsProgress) {
+    SimConfig config = make_config(13);
+    config.burn_in_ns = 10 * kSec;
+    MarketSimulation simulation(config);
+    const auto go_on = [] { return false; };
+    EXPECT_TRUE(simulation.in_burn_in());
+    EXPECT_EQ(simulation.burn_in_done(), 0.0);
+    for (int i = 0; i < 50; ++i) {
+        ASSERT_TRUE(simulation.burn_in_step(go_on));
+    }
+    EXPECT_DOUBLE_EQ(simulation.burn_in_done(), 0.5);
+    EXPECT_FALSE(simulation.burn_in_step([] { return true; }));
+
+    MarketSimulation other(config);
+    EXPECT_FALSE(other.next_bucket([] { return true; }).has_value());
+    EXPECT_TRUE(other.in_burn_in());
 }
 
 TEST(MarketSimulation, MeasuresEveryBookCommand) {

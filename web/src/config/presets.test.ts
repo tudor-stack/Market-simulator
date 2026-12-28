@@ -29,12 +29,13 @@ describe('presets', () => {
     expect(apply('no_market_makers').populations.map((p) => p.type)).toEqual(['noise', 'informed', 'momentum']);
   });
 
-  it('replaces earlier edits but keeps seed, duration and base candle', () => {
+  it('replaces earlier edits but keeps seed, duration, burn-in and base candle', () => {
     let edited = setPath(defaultConfig, 'seed', 7);
     edited = setPath(edited, 'horizon_ns', 300e9);
+    edited = setPath(edited, 'burn_in_ns', 10e9);
     edited = setPath(edited, 'rules.taker_fee_bps', 5);
     const config = applyPreset(schema, preset('thin_book'), edited);
-    expect(config).toMatchObject({ seed: 7, horizon_ns: 300e9, rules: { taker_fee_bps: 0.5 } });
+    expect(config).toMatchObject({ seed: 7, horizon_ns: 300e9, burn_in_ns: 10e9, rules: { taker_fee_bps: 0.5 } });
   });
 });
 
