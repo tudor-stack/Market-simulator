@@ -2,10 +2,13 @@ name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # On main every merge gets its own result
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
@@ -112,6 +115,7 @@ jobs:
 
   ticket-check:
     name: Ticket & Branch Check
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       issues: read
@@ -121,9 +125,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          # Not inside the script: a branch name can contain shell syntax
+          BRANCH: ${{ github.head_ref }}
         run: |
-          BRANCH="${{ github.head_ref }}"
-
           # Check branch name format
           if ! echo "$BRANCH" | grep -qE '^(feature|bugfix|perf|experiment|chore)/[0-9]+_[a-z0-9_]+$'; then
             echo "::error::Branch '$BRANCH' does not match convention: <type>/<number>_<name>"

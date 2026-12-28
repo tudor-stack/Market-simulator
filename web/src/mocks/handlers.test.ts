@@ -75,6 +75,14 @@ describe('mock API', () => {
     expect(e.httpStatus).toBe(404);
   });
 
+  it('leaves a completed run alone when it is cancelled', async () => {
+    const setTime = freezeClock();
+    const { run_id } = await submitSimulation(defaultConfig);
+    setTime(6_300);
+    expect(await cancelSimulation(run_id)).toEqual({ run_id, status: 'completed' });
+    expect((await getResult(run_id)).complete).toBe(true);
+  });
+
   it('returns not_found for an unknown run', async () => {
     const e = await apiError(getStatus('r_missing'));
     expect(e.httpStatus).toBe(404);

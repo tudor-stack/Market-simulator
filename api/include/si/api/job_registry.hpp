@@ -39,8 +39,9 @@ public:
     [[nodiscard]] std::optional<nlohmann::json> result(const std::string& id,
                                                        std::size_t from) const;
 
-    // DELETE /api/simulations/{id}; false if unknown.
-    bool cancel(const std::string& id);
+    // DELETE /api/simulations/{id}: the status after the call, nullopt if
+    // unknown. A run that has already ended keeps its status and its result.
+    std::optional<nlohmann::json> cancel(const std::string& id);
 
 private:
     void work();

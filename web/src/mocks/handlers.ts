@@ -81,7 +81,7 @@ export const handlers = [
     const id = String(params.id);
     const sim = runs.get(id);
     if (!sim) return notFound(id);
-    sim.cancel();
-    return HttpResponse.json({ run_id: id, status: 'cancelled' });
+    sim.cancel(Date.now());
+    return HttpResponse.json(sim.status(Date.now()));
   }),
 ];

@@ -530,6 +530,8 @@ Signals the simulation to stop, discards partial results.
 { "run_id": "r_8f3a1b", "status": "cancelled" }
 ```
 
+A run that has already ended is not changed: the answer is its status, as in `GET /api/simulations/{id}` (`"completed"` or `"failed"`), and a completed run keeps its result.
+
 ---
 
 ## Setup and Development
@@ -761,7 +763,8 @@ A repository ruleset blocks creating branches that don't start with one of the f
 | Issue created | Branch is auto-created and linked to the issue |
 | Issue added to repo | Appears on the Project board (Backlog) |
 | PR merged with `Closes #N` | Issue closes, branch deletes, board card moves to Done |
-| Issue closed manually | Linked branch is auto-deleted |
+| Issue closed manually | Every branch named `<type>/<issue-number>_...` is deleted |
+| Push to `main` (a merge) | CI runs again on the merged code |
 
 ---
 

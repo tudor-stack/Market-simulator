@@ -26,7 +26,7 @@ describe('FakeSimulation lifecycle', () => {
 
   it('reports cancelled after cancel()', () => {
     const sim = make();
-    sim.cancel();
+    sim.cancel(0);
     expect(sim.status(at(QUEUED_MS + 1_000)).status).toBe('cancelled');
     expect(sim.isCancelled()).toBe(true);
   });

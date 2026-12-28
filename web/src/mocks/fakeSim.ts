@@ -60,8 +60,9 @@ export class FakeSimulation {
     this.lastClose = this.value;
   }
 
-  cancel(): void {
-    this.cancelled = true;
+  // No effect once the run has completed
+  cancel(now: number): void {
+    if (this.state(now) !== 'completed') this.cancelled = true;
   }
 
   isCancelled(): boolean {
