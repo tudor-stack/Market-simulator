@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "si/api/config_json.hpp"
 #include "si/api/result_json.hpp"
 
 namespace si::api {
@@ -36,15 +37,9 @@ struct Job {
 
 namespace {
 
-// FNV-1a over the canonical JSON (nlohmann sorts object keys)
-std::string hash_config(const nlohmann::json& config_json) {
-    std::uint64_t h = 1469598103934665603ULL;
-    for (const char c : config_json.dump()) {
-        h ^= static_cast<unsigned char>(c);
-        h *= 1099511628211ULL;
-    }
+std::string format_hash(std::uint64_t hash) {
     std::ostringstream out;
-    out << "fnv64-" << std::hex << std::setw(16) << std::setfill('0') << h;
+    out << "fnv64-" << std::hex << std::setw(16) << std::setfill('0') << hash;
     return out.str();
 }
 
@@ -93,7 +88,7 @@ JobRegistry::~JobRegistry() {
 std::string JobRegistry::submit(gw::SimConfig config, const nlohmann::json& config_json) {
     auto job = std::make_shared<Job>();
     job->config = std::move(config);
-    job->config_hash = hash_config(config_json);
+    job->config_hash = format_hash(hash_config(config_json));
     {
         const std::scoped_lock lock(mutex_);
         job->id = "r_" + std::to_string(next_id_++);

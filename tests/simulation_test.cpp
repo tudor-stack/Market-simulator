@@ -3,10 +3,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <stdexcept>
 #include <vector>
 
+#include "si/bench/flow_tape.hpp"
+#include "si/bench/replay.hpp"
 #include "si/gateway/market_simulation.hpp"
+#include "si/sim/agents/fake_book.hpp"
 #include "si/sim/fundamental.hpp"
 
 namespace {
@@ -241,6 +245,39 @@ TEST(MarketSimulation, MeasuresEveryBookCommand) {
     EXPECT_TRUE(l.modify.buckets.empty());
     EXPECT_EQ(l.modify.p50, 0);
     EXPECT_GT(r.summary.engine_ns, 0);
+}
+
+// The tape is the whole input of the book: replayed on an empty one, without
+// agents, it gives the trades of the run
+TEST(MarketSimulation, RecordsATapeThatReplaysTheRun) {
+    const SimConfig config = make_config(8);
+    const auto path = std::filesystem::temp_directory_path() / "si_simulation_test.tape";
+
+    MarketSimulation simulation(config);
+    si::bench::FlowTapeWriter writer(path, config.seed, 123);
+    simulation.record_to(&writer);
+    std::vector<Bucket> buckets;
+    while (!simulation.done()) {
+        buckets.push_back(simulation.next_bucket());
+    }
+    writer.finish();
+    const si::bench::FlowTape tape = si::bench::read_flow_tape(path);
+    std::filesystem::remove(path);
+
+    // Recording doesn't change the run
+    EXPECT_TRUE(same_buckets(buckets, run(config).buckets));
+
+    const EngineCounters& counters = simulation.counters();
+    EXPECT_EQ(tape.seed, config.seed);
+    EXPECT_EQ(tape.config_hash, 123U);
+    EXPECT_EQ(static_cast<std::int64_t>(tape.records.size()), counters.total());
+    EXPECT_LT(tape.records.back().t, config.horizon_ns);
+
+    const auto replayed =
+        si::bench::replay<sim::FakeBook>(tape, si::bench::TscClock(), si::bench::kNoWaiting);
+    ASSERT_GT(counters.trades, 0);
+    EXPECT_EQ(static_cast<std::int64_t>(replayed.trades), counters.trades);
+    EXPECT_EQ(static_cast<std::int64_t>(replayed.service.cancel.count()), counters.cancels);
 }
 
 }  // namespace

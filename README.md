@@ -21,6 +21,7 @@ A single-instrument limit order book and matching engine in C++, built for laten
 - [Setup and Development](#setup-and-development)
   - [Prerequisites](#prerequisites)
   - [Clone and Build](#clone-and-build)
+  - [Benchmark the Book](#benchmark-the-book)
   - [Pre-commit Hooks](#pre-commit-hooks)
   - [Workflow: Issues, Branches, and PRs](#workflow-issues-branches-and-prs)
   - [Commit Message Format](#commit-message-format)
@@ -608,6 +609,30 @@ build\api\Debug\market-simulator.exe       # Windows (Visual Studio generator)
 Pass a port as the first argument or set `SI_PORT` to use another one. To point the web app at it, set `VITE_MOCK_API=false` in `web/.env.development` and restart `npm run dev`; the dev server proxies `/api` to port 8080.
 
 > **Status:** `run_simulation` runs the real agents and metrics in virtual time (`gateway/src/market_simulation.cpp`). Until the engine exists the book is a simple price-time `sim::FakeBook`, so the engine latency and throughput in the result are the fake book's; the engine replaces it behind the same loop and the same measurement.
+
+### Benchmark the Book
+
+`flowgen` runs a simulation and records every command it sends to the book. `bench-replay` replays that tape with no agents, so the book is always measured on the same input. Build in Release, otherwise the numbers mean nothing:
+
+```bash
+cmake -B build-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release --config Release
+./build-release/tools/flowgen configs/scenarios/default.json default.tape
+./build-release/bench/bench-replay default.tape --speed 20 --runs 5
+```
+
+With the Visual Studio generator the binaries are in `build-release\tools\Release\` and `build-release\bench\Release\`. The config is the body of `POST /api/simulations`; a file exported from the web app works too.
+
+The replay is open loop: each command is due at its time on the tape, `--speed` times faster than in the simulation, whether or not the book is ready for it.
+
+| Output | Meaning |
+|---|---|
+| Service time | From handing the command to the book until it is done |
+| Response time | From when the command was due, so it includes waiting behind earlier ones. It grows sharply as `--speed` approaches what the book can take |
+| Machine | Time an idle loop loses to interrupts and other programs. When it is not close to 0%, the tail of the response times is the machine's, not the book's |
+| Checksum | Of every fill. The same tape must give the same one on every replay; `bench-replay` exits with an error if it doesn't |
+
+The file format is described in [`flow_tape.hpp`](bench/include/si/bench/flow_tape.hpp).
 
 ### Pre-commit Hooks
 

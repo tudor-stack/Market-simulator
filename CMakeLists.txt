@@ -18,6 +18,7 @@ add_subdirectory(experiments)
 add_subdirectory(gateway)
 add_subdirectory(bench)
 add_subdirectory(api)
+add_subdirectory(tools)
 
 enable_testing()
 add_subdirectory(tests)

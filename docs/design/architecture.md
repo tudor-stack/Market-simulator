@@ -18,11 +18,13 @@ flowchart TD
     gateway["<b>gateway</b><br/>run_simulation,<br/>event loop"]
     sim["<b>sim</b><br/>agents, event queue,<br/>V(t), RNG, fake book"]
     analytics["<b>analytics</b><br/>candles, markout,<br/>market quality"]
-    bench["<b>bench</b><br/>TSC clock,<br/>latency histogram"]
+    bench["<b>bench</b><br/>clock, histogram,<br/>tape replay"]
+    tools["<b>tools</b><br/>flowgen"]
     feed["<b>feed</b><br/>market data encoding"]
     engine["<b>engine</b><br/>matching core (#50)"]
 
     web -. "HTTP / JSON" .-> api
+    tools --> api
     api --> gateway
     gateway --> sim
     gateway --> analytics
@@ -30,6 +32,7 @@ flowchart TD
     gateway --> engine
     analytics --> feed
     analytics --> engine
+    bench --> sim
     sim --> engine
     feed --> engine
 
@@ -40,7 +43,7 @@ flowchart TD
     classDef bench fill:#eeeeee,stroke:#888888,color:#1a1a1a
     classDef empty fill:#ffffff,stroke:#9673a6,stroke-dasharray:5 4,color:#1a1a1a
     class web web
-    class api,gateway api
+    class api,gateway,tools api
     class sim sim
     class analytics data
     class bench bench
@@ -48,6 +51,8 @@ flowchart TD
 ```
 
 `web` and `api` also share one file, [`api/schema.json`](../../api/schema.json): the server embeds it at build time and the mock backend in `web` imports it.
+
+`flowgen` runs a simulation and records every command that reaches the book; `bench-replay` (in `bench`) replays the recording without agents.
 
 Until the engine exists, orders match in `sim::FakeBook`, a simple price-time book inside `sim`.
 

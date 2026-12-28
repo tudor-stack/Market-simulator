@@ -22,6 +22,7 @@ add_executable(api_tests
 )
 
 target_link_libraries(api_tests PRIVATE GTest::gtest_main si::api)
+target_compile_definitions(api_tests PRIVATE SI_CONFIG_DIR="${CMAKE_SOURCE_DIR}/configs")
 
 add_executable(sim_tests
     sim_test.cpp
@@ -32,6 +33,7 @@ target_link_libraries(sim_tests PRIVATE GTest::gtest_main si::sim)
 
 add_executable(bench_tests
     bench_test.cpp
+    replay_test.cpp
 )
 
 target_link_libraries(bench_tests PRIVATE GTest::gtest_main si::bench)

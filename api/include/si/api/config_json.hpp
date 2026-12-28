@@ -2,6 +2,7 @@
 
 // Parses and validates the POST /api/simulations request body.
 
+#include <cstdint>
 #include <nlohmann/json_fwd.hpp>
 #include <stdexcept>
 #include <string>
@@ -28,5 +29,9 @@ private:
 
 // Throws ValidationError on the first invalid or missing field.
 gateway::SimConfig parse_config(const nlohmann::json& body);
+
+// Identifies a request body: the same values give the same hash, whatever the
+// order of the keys and the spacing. Reported as "fnv64-<hex>".
+std::uint64_t hash_config(const nlohmann::json& body);
 
 }  // namespace si::api
