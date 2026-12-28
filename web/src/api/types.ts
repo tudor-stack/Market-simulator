@@ -251,7 +251,8 @@ export interface SimResult {
 
 export interface CancelResponse {
   run_id: string;
-  status: 'cancelled';
+  // A run that had already ended keeps its status
+  status: 'cancelled' | 'completed' | 'failed';
 }
 
 // ---------------------------------------------------------------------------

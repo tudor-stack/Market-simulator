@@ -22,8 +22,9 @@ struct Job {
     gw::SimConfig config;
     std::string config_hash;
 
+    // Changed only with `mutex` held. Atomic because the worker also reads it
+    // before every event, to see if the run was cancelled.
     std::atomic<RunState> state{RunState::Queued};
-    std::atomic<bool> cancel_requested{false};
 
     // Written by the worker, read by request handlers
     mutable std::mutex mutex;
@@ -47,7 +48,7 @@ class JobSink final : public gw::RunSink {
 public:
     explicit JobSink(Job& job) : job_(job) {}
 
-    [[nodiscard]] bool cancelled() const override { return job_.cancel_requested.load(); }
+    [[nodiscard]] bool cancelled() const override { return job_.state != RunState::Running; }
 
     void append(const gw::Bucket& bucket,
                 const gw::EngineCounters& counters,
@@ -62,11 +63,11 @@ private:
     Job& job_;
 };
 
-void fail(Job& job, const std::string& reason) {
-    const std::scoped_lock lock(job.mutex);
-    job.columns.clear();
-    job.error = reason;
-    job.state = RunState::Failed;
+// Has no effect on a run that has ended. Call with the job's mutex held.
+void cancel_if_active(Job& job) {
+    if (job.state == RunState::Queued || job.state == RunState::Running) {
+        job.state = RunState::Cancelled;
+    }
 }
 
 }  // namespace
@@ -78,7 +79,8 @@ JobRegistry::~JobRegistry() {
         const std::scoped_lock lock(mutex_);
         stopping_ = true;
         for (auto& [id, job] : jobs_) {
-            job->cancel_requested = true;
+            const std::scoped_lock job_lock(job->mutex);
+            cancel_if_active(*job);
         }
     }
     wake_.notify_all();
@@ -137,15 +139,14 @@ std::optional<nlohmann::json> JobRegistry::result(const std::string& id, std::si
     });
 }
 
-bool JobRegistry::cancel(const std::string& id) {
+std::optional<nlohmann::json> JobRegistry::cancel(const std::string& id) {
     const auto job = find(id);
     if (!job) {
-        return false;
+        return std::nullopt;
     }
-    job->cancel_requested = true;
-    auto expected = RunState::Queued;
-    job->state.compare_exchange_strong(expected, RunState::Cancelled);  // not started yet
-    return true;
+    const std::scoped_lock lock(job->mutex);
+    cancel_if_active(*job);
+    return status_json(job->id, job->state.load(), job->progress, job->error);
 }
 
 void JobRegistry::work() {
@@ -161,36 +162,39 @@ void JobRegistry::work() {
             queue_.pop_front();
         }
 
-        auto expected = RunState::Queued;
-        if (!job->state.compare_exchange_strong(expected, RunState::Running)) {
-            continue;  // cancelled
+        {
+            const std::scoped_lock lock(job->mutex);
+            if (job->state != RunState::Queued) {
+                continue;  // cancelled
+            }
+            job->state = RunState::Running;
         }
 
         std::optional<gw::SimSummary> summary;
+        std::string error = "unknown error";
         // An exception that leaves the thread would end the whole server
         try {
             JobSink sink(*job);
             summary = gw::run_simulation(job->config, sink, pace_);
         } catch (const std::exception& e) {
-            fail(*job, e.what());
-            continue;
-        } catch (...) {
-            fail(*job, "unknown error");
-            continue;
+            error = e.what();
+        } catch (...) {  // `error` already says it
         }
 
-        if (!summary) {
-            const std::scoped_lock lock(job->mutex);
-            job->columns.clear();  // cancelled runs discard partial results
-            job->state = RunState::Cancelled;
-            continue;
-        }
         const std::scoped_lock lock(job->mutex);
-        // Simulation time only: pacing waits are not part of the run
-        job->wall_ms = summary->compute_ns / 1'000'000;
-        job->summary = std::move(summary);
-        job->progress = 1;
-        job->state = RunState::Completed;
+        if (job->state != RunState::Running) {
+            job->columns.clear();  // cancelled runs discard partial results
+        } else if (!summary) {
+            job->columns.clear();
+            job->error = error;
+            job->state = RunState::Failed;
+        } else {
+            // Simulation time only: pacing waits are not part of the run
+            job->wall_ms = summary->compute_ns / 1'000'000;
+            job->summary = std::move(summary);
+            job->progress = 1;
+            job->state = RunState::Completed;
+        }
     }
 }
 

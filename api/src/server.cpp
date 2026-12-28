@@ -106,8 +106,8 @@ ApiServer::ApiServer(gateway::RunPace pace)
                         httplib::Response& res,
                         const httplib::ContentReader& /*body*/) {
                     const std::string id = req.matches[1];
-                    if (jobs.cancel(id)) {
-                        send(res, kOk, {{"run_id", id}, {"status", "cancelled"}});
+                    if (auto status = jobs.cancel(id)) {
+                        send(res, kOk, *status);
                     } else {
                         not_found(res, id);
                     }

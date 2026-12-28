@@ -10,18 +10,33 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Delete linked branch
+      - name: Delete the branches of the issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
-          # Find branch linked to this issue
-          BRANCH=$(gh issue view "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --json linkedBranches -q '.linkedBranches[0].name')
+          # Found by name, <type>/<issue-number>_..., which every branch must have
+          find_refs() {
+            for type in feature bugfix perf experiment chore; do
+              gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/$type/${ISSUE_NUMBER}_" --jq '.[].ref' || return 1
+            done
+          }
 
-          if [ -z "$BRANCH" ]; then
-            echo "No linked branch found, skipping"
+          REFS=$(find_refs)
+          if [ -z "$REFS" ]; then
+            echo "No branch for issue #$ISSUE_NUMBER, nothing to delete"
             exit 0
           fi
 
-          echo "Deleting branch: $BRANCH"
-          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" || echo "Branch already deleted or not found"
+          for ref in $REFS; do
+            echo "Deleting ${ref#refs/heads/}"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/$ref" || true
+          done
+
+          # On a merge GitHub may delete the branch first, which makes the call
+          # above fail; what counts is that nothing is left
+          LEFT=$(find_refs)
+          if [ -n "$LEFT" ]; then
+            echo "::error::Could not delete: $LEFT"
+            exit 1
+          fi

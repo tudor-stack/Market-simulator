@@ -73,6 +73,11 @@ export function useSimulationRun() {
 
     try {
       const { run_id } = await submitSimulation(config);
+      if (stale()) {
+        // Cancelled before the id arrived: the server still has to be told
+        await cancelSimulation(run_id);
+        return null;
+      }
       update({ phase: 'queued', runId: run_id });
 
       // Each poll asks only for buckets not received yet and appends them
@@ -120,15 +125,20 @@ export function useSimulationRun() {
   }, []);
 
   const cancel = useCallback(async () => {
-    const runId = state.runId;
-    tokenRef.current++; // stop the poll loop; keep the data shown so far
-    setState((s) => ({ ...s, phase: 'cancelled' }));
-    if (!runId) return;
-    try {
-      await cancelSimulation(runId);
-    } catch (e) {
-      setState((s) => ({ ...s, error: message(e) }));
+    const token = tokenRef.current;
+    let error: string | null = null;
+    if (state.runId) {
+      try {
+        const { status } = await cancelSimulation(state.runId);
+        // It ended first: the poll loop is about to show how
+        if (status !== 'cancelled') return;
+      } catch (e) {
+        error = message(e);
+      }
+      if (token !== tokenRef.current) return; // another run has started
     }
+    tokenRef.current++; // stop the poll loop; keep the data shown so far
+    setState((s) => ({ ...s, phase: 'cancelled', error }));
   }, [state.runId]);
 
   return { ...state, start, cancel };

@@ -8,6 +8,8 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "si/api/config_json.hpp"
 #include "si/api/job_registry.hpp"
@@ -112,6 +114,11 @@ TEST(ConfigJson, DefaultScenarioFileIsTheReadmeExample) {
     std::ifstream in(SI_CONFIG_DIR "/scenarios/default.json");
     ASSERT_TRUE(in);
     EXPECT_EQ(json::parse(in), example_config());
+}
+
+// Computed separately with the constants of the FNV specification
+TEST(ConfigJson, HashIsFnv1a) {
+    EXPECT_EQ(si::api::hash_config(json::object()), 0x08F44B07B5901A25ULL);
 }
 
 TEST(ConfigJson, HashDependsOnTheValuesOnly) {
@@ -292,9 +299,56 @@ TEST(JobRegistry, CancelDiscardsResult) {
     const json body = example_config();
     const auto id = jobs.submit(si::api::parse_config(body), body);
 
-    EXPECT_TRUE(jobs.cancel(id));
-    ASSERT_TRUE(eventually([&] { return jobs.status(id)->at("status") == "cancelled"; }));
+    const json cancelled = {{"run_id", id}, {"status", "cancelled"}};
+    EXPECT_EQ(jobs.cancel(id), cancelled);
+    EXPECT_EQ(jobs.status(id), cancelled);
     EXPECT_FALSE(jobs.result(id, 0).has_value());
+}
+
+// The answer to a cancel must be true: once it says "cancelled", the run can't
+// end as completed, and a run that has ended is not cancelled
+TEST(JobRegistry, CancelAfterTheEndChangesNothing) {
+    si::api::JobRegistry jobs(kInstant);
+    const json body = small_config();
+    const auto good = jobs.submit(si::api::parse_config(body), body);
+    auto broken = si::api::parse_config(body);
+    broken.populations[0].type = si::gateway::AgentType::Informed;
+    const auto bad = jobs.submit(broken, body);
+    ASSERT_TRUE(eventually([&] { return jobs.status(bad)->at("status") == "failed"; }));
+
+    EXPECT_EQ(jobs.cancel(good), (json{{"run_id", good}, {"status", "completed"}}));
+    EXPECT_EQ(jobs.status(good)->at("status"), "completed");
+    EXPECT_TRUE(jobs.result(good, 0).has_value());
+
+    const auto failed = jobs.status(bad);
+    EXPECT_EQ(jobs.cancel(bad), failed);
+    EXPECT_EQ(jobs.status(bad), failed);
+}
+
+// Cancels at a different point of the run each time, from the start to past the end
+TEST(JobRegistry, CancelAnswerAlwaysMatchesTheOutcome) {
+    si::api::JobRegistry jobs(kInstant);
+    const json body = small_config();
+    const auto config = si::api::parse_config(body);
+
+    const auto started = std::chrono::steady_clock::now();
+    const auto whole = jobs.submit(config, body);
+    ASSERT_TRUE(eventually([&] { return jobs.status(whole)->at("status") == "completed"; }));
+    const auto run_time = std::chrono::steady_clock::now() - started;
+
+    constexpr int kTries = 20;
+    std::vector<std::pair<std::string, json>> answers;
+    for (int i = 0; i < kTries; ++i) {
+        const auto id = jobs.submit(config, body);
+        std::this_thread::sleep_for(run_time * 3 * i / (2 * kTries));
+        answers.emplace_back(id, *jobs.cancel(id));
+    }
+    const auto last = jobs.submit(config, body);
+    ASSERT_TRUE(eventually([&] { return jobs.status(last)->at("status") == "completed"; }));
+    for (const auto& [id, answer] : answers) {
+        EXPECT_EQ(jobs.status(id), answer);
+        EXPECT_EQ(jobs.result(id, 0).has_value(), answer["status"] == "completed");
+    }
 }
 
 TEST(JobRegistry, FailedRunIsReportedAndTheNextOneRuns) {
@@ -326,9 +380,12 @@ TEST(JobRegistry, CancelStopsAHeavyRunQuickly) {
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     ASSERT_EQ(jobs.status(id)->at("progress"), 0.0);
 
+    // The worker is free again once the next run starts
+    const json next_body = small_config();
+    const auto next = jobs.submit(si::api::parse_config(next_body), next_body);
     const auto asked = std::chrono::steady_clock::now();
-    EXPECT_TRUE(jobs.cancel(id));
-    ASSERT_TRUE(eventually([&] { return jobs.status(id)->at("status") == "cancelled"; }));
+    EXPECT_EQ(jobs.cancel(id)->at("status"), "cancelled");
+    ASSERT_TRUE(eventually([&] { return jobs.status(next)->at("status") != "queued"; }));
     EXPECT_LT(std::chrono::steady_clock::now() - asked, std::chrono::seconds(1));
 }
 
@@ -336,7 +393,7 @@ TEST(JobRegistry, UnknownIdIsNotFound) {
     si::api::JobRegistry jobs(kInstant);
     EXPECT_FALSE(jobs.status("r_missing").has_value());
     EXPECT_FALSE(jobs.result("r_missing", 0).has_value());
-    EXPECT_FALSE(jobs.cancel("r_missing"));
+    EXPECT_FALSE(jobs.cancel("r_missing").has_value());
 }
 
 // --- HTTP --------------------------------------------------------------------
@@ -391,6 +448,7 @@ TEST(ApiServer, ServesTheApiOverHttp) {
     ASSERT_TRUE(cancelled);
     EXPECT_EQ(cancelled->status, 200);
     EXPECT_LT(std::chrono::steady_clock::now() - asked, std::chrono::seconds(1));
+    EXPECT_EQ(json::parse(cancelled->body)["status"], "completed");  // it had ended
 
     auto not_json = client.Post("/api/simulations", "{oops", "application/json");
     ASSERT_TRUE(not_json);
