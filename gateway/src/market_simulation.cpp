@@ -281,6 +281,9 @@ void MarketSimulation::deliver(std::int64_t now, std::uint32_t a, Message what) 
 }
 
 void MarketSimulation::execute(std::int64_t now, const sim::Command& command) {
+    if (tape_ != nullptr) {
+        tape_->add(now, command);
+    }
     const std::uint32_t owner = sim::agent_of(command.id);
     if (command.type == sim::CommandType::Cancel) {
         ++counters_.cancels;
@@ -298,20 +301,7 @@ void MarketSimulation::execute(std::int64_t now, const sim::Command& command) {
     const std::uint64_t ns = clock().elapsed_ns(started, bench::TscClock::now());
 
     engine_ns_ += static_cast<std::int64_t>(ns);
-    latency_.overall.record(ns);
-    switch (command.type) {
-        case sim::CommandType::Cancel:
-            latency_.cancel.record(ns);
-            break;
-        case sim::CommandType::Limit:
-            (book_events_.prints.empty() ? latency_.limit_resting : latency_.limit_crossing)
-                .record(ns);
-            break;
-        case sim::CommandType::Ioc:
-        case sim::CommandType::Market:
-            latency_.limit_crossing.record(ns);
-            break;
-    }
+    latency_.record(command.type, !book_events_.prints.empty(), ns);
 
     // Trades first, against the book as it was before them
     for (const sim::Print& print : book_events_.prints) {
@@ -508,7 +498,7 @@ SimSummary MarketSimulation::summary() {
         .limit_resting = report(latency_.limit_resting),
         .limit_crossing = report(latency_.limit_crossing),
         .cancel = report(latency_.cancel),
-        .modify = report(latency_.modify),
+        .modify = {},  // no modifies yet
     };
     summary.engine_ns = engine_ns_;
     return summary;

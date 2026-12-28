@@ -34,7 +34,8 @@
 #include "si/analytics/bucket_aggregator.hpp"
 #include "si/analytics/market_quality.hpp"
 #include "si/analytics/markout.hpp"
-#include "si/bench/latency_histogram.hpp"
+#include "si/bench/command_latencies.hpp"
+#include "si/bench/flow_tape.hpp"
 #include "si/gateway/sim_config.hpp"
 #include "si/gateway/sim_result.hpp"
 #include "si/sim/agents/agent.hpp"
@@ -94,6 +95,11 @@ public:
     static constexpr std::size_t kMaxHeld = 5'000'000;
 
     explicit MarketSimulation(const SimConfig& config);
+
+    // Writes every command to `tape` as it reaches the book, for bench-replay.
+    // Call before the first bucket; the tape must outlive the run, and the
+    // caller finishes it. Not part of the measured time.
+    void record_to(bench::FlowTapeWriter* tape) { tape_ = tape; }
 
     // Runs the next base-interval bucket and returns it
     Bucket next_bucket();
@@ -203,15 +209,10 @@ private:
     std::int64_t last_trade_price_;
 
     // Book processing time per command type, measured around execute()
-    struct Latencies {
-        bench::LatencyHistogram overall;
-        bench::LatencyHistogram limit_resting;   // limit that traded nothing
-        bench::LatencyHistogram limit_crossing;  // limit that traded, IOC, market
-        bench::LatencyHistogram cancel;
-        bench::LatencyHistogram modify;  // no modifies yet
-    };
-    Latencies latency_;
+    bench::CommandLatencies latency_;
     std::int64_t engine_ns_ = 0;
+
+    bench::FlowTapeWriter* tape_ = nullptr;
 };
 
 }  // namespace si::gateway

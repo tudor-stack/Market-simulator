@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <fstream>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <thread>
@@ -104,6 +105,21 @@ TEST(ConfigJson, ParsesReadmeExample) {
     EXPECT_EQ(std::get<si::gateway::MarketMakerParams>(config.populations[1].params).quote_size,
               100);
     EXPECT_EQ(config.threading, si::gateway::Threading::A);
+}
+
+// flowgen's example input, kept equal to the README example
+TEST(ConfigJson, DefaultScenarioFileIsTheReadmeExample) {
+    std::ifstream in(SI_CONFIG_DIR "/scenarios/default.json");
+    ASSERT_TRUE(in);
+    EXPECT_EQ(json::parse(in), example_config());
+}
+
+TEST(ConfigJson, HashDependsOnTheValuesOnly) {
+    const json body = example_config();
+    EXPECT_EQ(si::api::hash_config(json::parse(body.dump(4))), si::api::hash_config(body));
+    json other = body;
+    other["seed"] = 43;
+    EXPECT_NE(si::api::hash_config(other), si::api::hash_config(body));
 }
 
 TEST(ConfigJson, ReportsMissingFieldWithPath) {

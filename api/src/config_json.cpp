@@ -326,4 +326,14 @@ gateway::SimConfig parse_config(const json& body) {
     return config;
 }
 
+// FNV-1a over the canonical JSON (nlohmann sorts object keys)
+std::uint64_t hash_config(const nlohmann::json& body) {
+    std::uint64_t h = 1469598103934665603ULL;
+    for (const char c : body.dump()) {
+        h ^= static_cast<unsigned char>(c);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
 }  // namespace si::api
