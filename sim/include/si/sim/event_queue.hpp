@@ -46,6 +46,10 @@ public:
         return event;
     }
 
+    // Uses up one place in the push order, for an event that the caller keeps
+    // outside the queue but still handles in the order it was sent.
+    std::uint64_t take_seq() { return next_seq_++; }
+
     [[nodiscard]] std::int64_t now() const { return now_; }
     [[nodiscard]] bool empty() const { return heap_.empty(); }
     [[nodiscard]] std::size_t size() const { return heap_.size(); }

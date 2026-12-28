@@ -56,6 +56,11 @@ LatencyHistogram report(const bench::LatencyHistogram& h) {
     return out;
 }
 
+[[noreturn]] void too_many_messages() {
+    throw std::runtime_error(
+        "too many messages at once: use fewer agents, slower timers or a lower arrival rate");
+}
+
 // Nearest-rank percentile of a sorted vector
 double percentile(const std::vector<double>& sorted, double p) {
     if (sorted.empty()) {
@@ -78,6 +83,9 @@ FundamentalTape::FundamentalTape(const sim::FundamentalParams& params,
 }
 
 void FundamentalTape::advance(std::int64_t now) {
+    if (now < next_) {
+        return;  // called for every event, but there is a new point only every 1 ms
+    }
     while (next_ <= now) {
         points_.push_back({next_, process_.value_at(next_)});
         next_ += step_ns_;
@@ -144,17 +152,17 @@ MarketSimulation::MarketSimulation(const SimConfig& config)
                     slot.pull_book = true;
                     break;
                 case AgentType::MarketMaker:
-                    slot.push_book = true;
+                    push_book_.push_back(index);
                     break;
                 case AgentType::Informed: {
                     const auto& params = std::get<sim::InformedParams>(pop.params);
-                    slot.push_book = true;
+                    push_book_.push_back(index);
                     slot.signal_delay_ns = params.signal_delay_ms * kMs;
                     slot.signal_period_ns = std::max(slot.signal_delay_ns, kMs);
                     break;
                 }
                 case AgentType::Momentum:
-                    slot.push_trades = true;
+                    push_trades_.push_back(index);
                     break;
             }
             agents_.push_back(std::move(slot));
@@ -182,10 +190,12 @@ bool MarketSimulation::run_until(std::int64_t end, const std::function<bool()>& 
         if (stop()) {
             return false;
         }
-        check_size();
+        if (queue_.size() + notes_ > kMaxHeld) {
+            too_many_messages();
+        }
         auto event = queue_.pop();
         fundamental_.advance(event.time_ns);
-        handle(event.time_ns, event.payload);
+        handle(event.time_ns, event.seq, event.payload);
     }
     fundamental_.advance(end);
     return true;
@@ -270,9 +280,12 @@ std::optional<Bucket> MarketSimulation::next_bucket(const std::function<bool()>&
     };
 }
 
-void MarketSimulation::handle(std::int64_t now, Event& event) {
+void MarketSimulation::handle(std::int64_t now, std::uint64_t seq, Event& event) {
     const std::uint32_t a = event.agent;
     AgentSlot& slot = agents_[a];
+    if (!std::holds_alternative<Arrive>(event.what)) {  // that is for the book, not the agent
+        read_notes(slot, now, seq);
+    }
 
     std::visit(
         [&](auto& what) {
@@ -297,13 +310,9 @@ void MarketSimulation::handle(std::int64_t now, Event& event) {
                 send(now, a);
             } else if constexpr (std::is_same_v<T, Arrive>) {
                 execute(now, what.command);
-            } else if constexpr (std::is_same_v<T, BookUpdate>) {
+            } else {
                 sim::on_book(slot.agent, what.book, pending_);
                 send(now, a);
-            } else if constexpr (std::is_same_v<T, TradeUpdate>) {
-                sim::on_print(slot.agent, what.print);
-            } else {
-                sim::on_fill(slot.agent, what.fill);
             }
         },
         event.what);
@@ -327,6 +336,38 @@ void MarketSimulation::deliver(std::int64_t now, std::uint32_t a, Message what) 
     const std::int64_t at = slot.to_agent.arrival(now, draw_latency(latency, slot.latency_rng));
     if (at < end_ns_) {
         queue_.push(at, {a, what});
+    }
+}
+
+void MarketSimulation::note(std::int64_t now,
+                            std::uint32_t a,
+                            std::variant<sim::Print, sim::Fill> what) {
+    AgentSlot& slot = agents_[a];
+    const sim::Distribution& latency = config_.populations[slot.population].feed_latency;
+    const std::int64_t at = slot.to_agent.arrival(now, draw_latency(latency, slot.latency_rng));
+    // Those that have arrived come before anything the agent will act on, so
+    // reading them now keeps the inbox to what is still on its way
+    const std::uint64_t seq = queue_.take_seq();
+    read_notes(slot, now, 0);
+    if (at < end_ns_) {
+        slot.inbox.push({at, seq, what});
+        ++notes_;
+    }
+}
+
+void MarketSimulation::read_notes(AgentSlot& slot, std::int64_t t, std::uint64_t seq) {
+    while (!slot.inbox.empty()) {
+        const Note& next = slot.inbox.front();
+        if (next.t > t || (next.t == t && next.seq > seq)) {
+            break;
+        }
+        if (const auto* print = std::get_if<sim::Print>(&next.what)) {
+            sim::on_print(slot.agent, *print);
+        } else {
+            sim::on_fill(slot.agent, std::get<sim::Fill>(next.what));
+        }
+        slot.inbox.pop();
+        --notes_;
     }
 }
 
@@ -361,18 +402,17 @@ void MarketSimulation::execute(std::int64_t now, const sim::Command& command) {
             print.t, print.price, print.qty, to_analytics(print.aggressor)};
         buckets_.on_trade(trade);
         quality_.on_trade(trade);
-        for (std::uint32_t a = 0; a < agents_.size(); ++a) {
-            if (agents_[a].push_trades) {
-                deliver(now, a, TradeUpdate{print});
-            }
+        for (const std::uint32_t a : push_trades_) {
+            note(now, a, print);
         }
     }
     for (const sim::Fill& fill : book_events_.fills) {
         record_fill(now, fill);
-        deliver(now, sim::agent_of(fill.id), FillUpdate{fill});
+        note(now, sim::agent_of(fill.id), fill);
     }
 
     on_book_changed(now);
+    check_size();
 }
 
 void MarketSimulation::record_fill(std::int64_t now, const sim::Fill& fill) {
@@ -427,21 +467,18 @@ void MarketSimulation::on_book_changed(std::int64_t now) {
         book_history_.pop_front();
     }
 
-    for (std::uint32_t a = 0; a < agents_.size(); ++a) {
-        if (agents_[a].push_book) {
-            deliver(now, a, BookUpdate{top});
-        }
+    for (const std::uint32_t a : push_book_) {
+        deliver(now, a, BookUpdate{top});
     }
 }
 
 void MarketSimulation::check_size() const {
-    std::size_t held = queue_.size() + book_history_.size();
+    std::size_t held = queue_.size() + notes_ + book_history_.size();
     for (const PopulationMarkout& m : markouts_) {
         held += m.tracker.pending();
     }
     if (held > kMaxHeld) {
-        throw std::runtime_error(
-            "too many messages at once: use fewer agents, slower timers or a lower arrival rate");
+        too_many_messages();
     }
 }
 

@@ -121,18 +121,19 @@ flowchart TD
     pop["Take the earliest event<br/>move V(t) up to its time"]
     kind{"Event type"}
     think["<b>Agent decides</b><br/>sees only what<br/>has reached it"]
-    note["<b>Agent takes note</b><br/>inventory, open orders,<br/>trade flow"]
+    note[("<b>Agent's inbox</b><br/>changes its inventory,<br/>open orders, trade flow")]
     exec["<b>Book executes it</b><br/>and the time it takes<br/>is measured"]
     metrics["<b>Metrics</b><br/>trades, top of book,<br/>fills, P&L"]
     close["<b>Bucket closed</b><br/>and handed to the API"]
 
     queue --> pop --> kind
     kind -- "timer, signal,<br/>book update" --> think
-    kind -- "trade, own fill" --> note
+    note -- "read just before<br/>it next decides" --> think
     kind -- "command arrives" --> exec
     think -- "commands<br/><b>+ order latency</b>" --> queue
     think -- "next timer" --> queue
-    exec -- "book update, trades, fills<br/><b>+ feed latency</b>" --> queue
+    exec -- "book update<br/><b>+ feed latency</b>" --> queue
+    exec -- "trades, own fills<br/><b>+ feed latency</b>" --> note
     exec --> metrics
     metrics -- "at each bucket end" --> close
 
@@ -145,6 +146,8 @@ flowchart TD
     class exec book
     class metrics,close data
 ```
+
+Trades and fills only change what an agent knows, so they don't go through the queue. They wait in the agent's inbox, and it reads those that have arrived just before the next thing it acts on: the same order, without the cost of the queue.
 
 During the burn-in the loop is the same. When it ends, every metric starts again from zero, while the book, the agents and V(t) go on as they are.
 

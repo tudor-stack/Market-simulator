@@ -15,6 +15,7 @@
 #include "si/gateway/market_simulation.hpp"
 #include "si/sim/agents/fake_book.hpp"
 #include "si/sim/fundamental.hpp"
+#include "si/sim/rng.hpp"
 
 namespace {
 
@@ -85,6 +86,25 @@ TEST(OrderedChannel, MessagesNeverOvertake) {
     EXPECT_EQ(channel.arrival(0, 500), 500);
     EXPECT_EQ(channel.arrival(10, 100), 500);  // would arrive at 110: waits for the first
     EXPECT_EQ(channel.arrival(600, 50), 650);
+}
+
+TEST(Inbox, FirstInFirstOutWhateverTheMix) {
+    Inbox<int> inbox;
+    sim::Rng rng(3);
+    int pushed = 0;
+    int popped = 0;
+    EXPECT_TRUE(inbox.empty());
+    for (int i = 0; i < 10'000; ++i) {
+        // Fills up in the first half, empties in the second
+        if (rng.bernoulli(i < 5'000 ? 0.6 : 0.4)) {
+            inbox.push(pushed++);
+        } else if (!inbox.empty()) {
+            ASSERT_EQ(inbox.front(), popped++);
+            inbox.pop();
+        }
+        ASSERT_EQ(inbox.empty(), pushed == popped);
+    }
+    EXPECT_GT(popped, 3'000);
 }
 
 TEST(FundamentalTape, LooksBackWithinTheWindow) {
