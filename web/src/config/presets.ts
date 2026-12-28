@@ -50,7 +50,7 @@ export const PRESETS: Preset[] = [
   },
 ];
 
-// Seed, duration and base candle describe the run, not the market: a preset
+// Seed, duration, burn-in and base candle describe the run, not the market: a preset
 // keeps the current ones, so two scenarios can be compared like for like.
 export function applyPreset(schema: ApiSchema, preset: Preset, current: SimConfig): SimConfig {
   let config = configFromSchema(schema);
@@ -59,9 +59,9 @@ export function applyPreset(schema: ApiSchema, preset: Preset, current: SimConfi
     const index = config.populations.findIndex((p) => p.type === head);
     config = setPath(config, index === -1 ? path : `populations[${index}].${rest.join('.')}`, value);
   }
-  const { seed, horizon_ns, base_interval_ns } = current;
+  const { seed, horizon_ns, burn_in_ns, base_interval_ns } = current;
   const populations = config.populations.filter((p) => !preset.remove?.includes(p.type));
-  return { ...config, seed, horizon_ns, base_interval_ns, populations };
+  return { ...config, seed, horizon_ns, burn_in_ns, base_interval_ns, populations };
 }
 
 // The preset the form currently shows, if it still matches one exactly

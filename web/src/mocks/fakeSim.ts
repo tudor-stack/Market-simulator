@@ -99,7 +99,7 @@ export class FakeSimulation {
         base_interval_ns: this.config.base_interval_ns,
         tick_size: this.config.instrument.tick_size,
         price_scale: 100,
-        burn_in_ns: 0,
+        burn_in_ns: this.config.burn_in_ns,
         sim_wall_ms: wallMs,
       },
       candles: sliceColumns(this.candles, from),

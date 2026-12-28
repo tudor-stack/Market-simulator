@@ -81,6 +81,10 @@ sequenceDiagram
         API->>Worker: job added to the queue
         API-->>Web: 202 with run_id
         par simulation
+            opt burn-in configured
+                Worker->>Sim: burn_in_step() until it is over
+                Note over Sim: agents trade, nothing is kept
+            end
             loop every bucket (100 ms of sim time by default)
                 Worker->>Sim: next_bucket()
                 Sim-->>Worker: candle, mid, V(t), spread, depth
@@ -105,7 +109,7 @@ sequenceDiagram
     end
 ```
 
-Cancel sends `DELETE /api/simulations/{id}`. The worker checks for it before each bucket, stops, and drops the partial result.
+Cancel sends `DELETE /api/simulations/{id}`. The worker checks for it before each event, stops, and drops the partial result.
 
 ## The event loop
 
@@ -141,6 +145,8 @@ flowchart TD
     class exec book
     class metrics,close data
 ```
+
+During the burn-in the loop is the same. When it ends, every metric starts again from zero, while the book, the agents and V(t) go on as they are.
 
 Who hears what:
 

@@ -28,6 +28,9 @@ public:
     // Polled before every event; returning true stops the run early.
     [[nodiscard]] virtual bool cancelled() const = 0;
 
+    // Progress (0..1) during the burn-in, which has no buckets to append.
+    virtual void burn_in_progress(double progress) = 0;
+
     // One finished bucket, the cumulative engine counters, and progress (0..1).
     virtual void append(const Bucket& bucket, const EngineCounters& counters, double progress) = 0;
 };

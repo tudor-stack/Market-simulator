@@ -183,7 +183,7 @@ json result_json(const ResultView& r) {
              {"base_interval_ns", r.config.base_interval_ns},
              {"tick_size", r.config.instrument.tick_size},
              {"price_scale", kPriceScale},
-             {"burn_in_ns", 0},
+             {"burn_in_ns", r.config.burn_in_ns},
              {"sim_wall_ms", nullable(r.wall_ms)},
          }},
         {"candles",

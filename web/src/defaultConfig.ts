@@ -4,6 +4,7 @@ import type { SimConfig } from './api/types';
 export const defaultConfig: SimConfig = {
   seed: 42,
   horizon_ns: 60e9,
+  burn_in_ns: 0,
   base_interval_ns: 100e6,
   instrument: { tick_size: 1, initial_price: 10_000, lot_size: 1, price_band_ticks: 5_000 },
   fundamental: { volatility_per_sec: 0.0002, jump_rate_per_sec: 0, jump_size: 0 },

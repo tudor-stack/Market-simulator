@@ -116,7 +116,7 @@ TEST_F(FlowTapeFile, ReadsBackWhatWasWritten) {
     FlowTape tape = random_tape(1'000, 1);
     // Extreme values survive too
     tape.records.push_back(
-        {86'400'000'000'000, {CommandType::Limit, UINT64_MAX, Side::Sell, INT64_MAX, INT64_MIN}});
+        {129'600'000'000'000, {CommandType::Limit, UINT64_MAX, Side::Sell, INT64_MAX, INT64_MIN}});
     write(tape);
 
     const FlowTape read = read_flow_tape(path_);

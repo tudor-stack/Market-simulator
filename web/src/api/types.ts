@@ -102,6 +102,7 @@ export type Threading = 'A' | 'B' | 'C' | 'D';
 export interface SimConfig {
   seed: number;
   horizon_ns: number; // min 1 minute, max 24 hours
+  burn_in_ns: number; // before the horizon, max half of it
   base_interval_ns: number; // 100ms = smallest candle
   instrument: InstrumentConfig;
   fundamental: FundamentalConfig;

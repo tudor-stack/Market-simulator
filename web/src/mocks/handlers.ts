@@ -27,6 +27,13 @@ function validate(config: SimConfig): ApiErrorBody | null {
       message: 'must be between 1 minute and 24 hours',
     };
   }
+  if (config.burn_in_ns < 0 || config.burn_in_ns > config.horizon_ns / 2) {
+    return {
+      code: 'out_of_range',
+      field: 'burn_in_ns',
+      message: 'must be at most half the duration',
+    };
+  }
   if (config.base_interval_ns <= 0 || config.base_interval_ns % BASE_INTERVAL_NS !== 0) {
     return {
       code: 'invalid_value',

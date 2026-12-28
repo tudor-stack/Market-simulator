@@ -20,6 +20,11 @@
 // for its latencies, ties in the queue go by insertion order, and agents are
 // visited by index, so a seed always gives the same run.
 //
+// Burn-in: the first burn_in_ns only let the book fill and the agents settle.
+// Then every metric starts from zero, while the book, the agents and V(t) go on
+// as they are. The queue's clock runs from 0 to burn_in_ns + horizon_ns; bucket
+// times start at 0 after the burn-in.
+//
 // Until the engine (#50) exists, the book is sim::FakeBook.
 
 #include <algorithm>
@@ -101,6 +106,18 @@ public:
     // caller finishes it. Not part of the measured time.
     void record_to(bench::FlowTapeWriter* tape) { tape_ = tape; }
 
+    // Runs at most one base interval of the burn-in. false if `stop` said yes;
+    // the simulation can't go on then. Only for reporting progress: the first
+    // next_bucket() runs whatever is left of the burn-in.
+    bool burn_in_step(const std::function<bool()>& stop);
+    [[nodiscard]] bool in_burn_in() const { return burned_in_ns_ < config_.burn_in_ns; }
+    // How much of it has run, 0..1
+    [[nodiscard]] double burn_in_done() const {
+        return in_burn_in()
+                   ? static_cast<double>(burned_in_ns_) / static_cast<double>(config_.burn_in_ns)
+                   : 1.0;
+    }
+
     // Runs the next base-interval bucket and returns it
     Bucket next_bucket();
 
@@ -110,9 +127,10 @@ public:
 
     [[nodiscard]] bool done() const { return bucket_ >= bucket_count_; }
     [[nodiscard]] std::int64_t bucket_count() const { return bucket_count_; }
+    // Without the burn-in, like every other metric
     [[nodiscard]] const EngineCounters& counters() const { return counters_; }
 
-    // Time spent inside the book so far, summed over all commands
+    // Time spent inside the book so far, summed over the commands counted
     [[nodiscard]] std::int64_t engine_ns() const { return engine_ns_; }
 
     // End-of-run summary; call once done()
@@ -176,6 +194,9 @@ private:
         double qty = 0.0;
     };
 
+    // Handles every event before `end`; false if `stop` said yes
+    bool run_until(std::int64_t end, const std::function<bool()>& stop);
+    void start_measuring();  // end of the burn-in
     void handle(std::int64_t now, Event& event);
     void send(std::int64_t now, std::uint32_t agent);
     void execute(std::int64_t now, const sim::Command& command);
@@ -188,6 +209,8 @@ private:
     [[nodiscard]] double final_mid() const;
 
     SimConfig config_;
+    std::int64_t end_ns_;  // burn-in + horizon
+    std::int64_t burned_in_ns_ = 0;
     std::int64_t bucket_count_;
     std::int64_t bucket_ = 0;
 

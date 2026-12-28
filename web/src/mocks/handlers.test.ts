@@ -58,12 +58,18 @@ describe('mock API', () => {
 
   it.each([
     ['horizon_ns', { horizon_ns: 1 }],
+    ['burn_in_ns', { burn_in_ns: 31e9 }],
     ['base_interval_ns', { base_interval_ns: 150e6 }],
     ['populations', { populations: [] }],
   ])('rejects an invalid %s with a field-level 400', async (field, patch) => {
     const e = await apiError(submitSimulation({ ...defaultConfig, ...patch }));
     expect(e.httpStatus).toBe(400);
     expect(e.field).toBe(field);
+  });
+
+  it('reports the burn-in of the config', async () => {
+    const { run_id } = await submitSimulation({ ...defaultConfig, burn_in_ns: 5e9 });
+    expect((await getResult(run_id)).meta.burn_in_ns).toBe(5e9);
   });
 
   it('cancels a run and discards its result', async () => {

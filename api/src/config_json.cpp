@@ -88,6 +88,14 @@ public:
         return v.is_number_integer() ? v.get<std::int64_t>() : static_cast<std::int64_t>(x);
     }
 
+    // For a field added after clients already had saved configs without it
+    [[nodiscard]] std::int64_t integer_or(std::string_view key,
+                                          std::int64_t missing,
+                                          std::int64_t min,
+                                          std::int64_t max) const {
+        return value_.contains(key) ? integer(key, min, max) : missing;
+    }
+
     [[nodiscard]] bool boolean(std::string_view key) const {
         const json& v = at(key);
         if (!v.is_boolean()) {
@@ -255,6 +263,7 @@ gateway::SimConfig parse_config(const json& body) {
     gw::SimConfig config{};
     config.seed = static_cast<std::uint64_t>(r.integer("seed", 0));
     config.horizon_ns = r.integer("horizon_ns", kMinHorizonNs, kMaxHorizonNs);
+    config.burn_in_ns = r.integer_or("burn_in_ns", 0, 0, config.horizon_ns / 2);
     config.base_interval_ns = r.integer("base_interval_ns", kBaseIntervalStepNs, config.horizon_ns);
     if (config.base_interval_ns % kBaseIntervalStepNs != 0) {
         Reader::fail("invalid_value", "base_interval_ns", "must be a multiple of 100ms");

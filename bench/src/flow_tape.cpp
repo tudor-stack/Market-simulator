@@ -18,7 +18,7 @@ constexpr std::size_t kHeaderSize = 40;
 constexpr std::size_t kRecordSize = 40;
 constexpr std::size_t kCountOffset = 32;
 constexpr std::uint64_t kUnfinished = UINT64_MAX;
-constexpr std::int64_t kMaxTime = 86'400'000'000'000;  // 24 h, the longest run
+constexpr std::int64_t kMaxTime = 129'600'000'000'000;  // 36 h: the longest run and burn-in
 
 // Byte by byte, so the file is the same whatever machine writes it
 template <class T>

@@ -161,7 +161,7 @@ The primary interface is not a trading screen — it is an experiment designer. 
 
 - **Common random numbers** across compared configurations, so differences are attributable to the rule change rather than to luck.
 - **Replications with confidence intervals.** No single-run results, no bar charts without error bars.
-- **Burn-in** discarded before measurement, with the length stated.
+- **Burn-in** (`burn_in_ns`) discarded before measurement, with the length stated.
 - **Baseline validation before any experiment.** The baseline must reproduce known stylized facts — fat-tailed returns, volatility clustering, square-root impact, imbalance predicting the next move — before comparative results from it mean anything.
 
 ### Preset Experiments
@@ -190,7 +190,7 @@ Five endpoints. All JSON, all stateless HTTP.
 
 Returns the definition of every configurable parameter: type, min, max, default, unit, allowed values. The frontend builds its config form from this rather than hardcoding fields, so adding a parameter later requires no frontend change.
 
-Covers: instrument settings, fundamental parameters, market rules, per-population-type strategy parameters, latency distribution options, and simulation settings (horizon, base interval, threading config).
+Covers: instrument settings, fundamental parameters, market rules, per-population-type strategy parameters, latency distribution options, and simulation settings (horizon, burn-in, base interval, threading config).
 
 The schema lives in [`api/schema.json`](api/schema.json). The server embeds it at build time and the mock backend imports the same file, so they can't drift apart. `tests/schema_test.cpp` checks it against the config parser: every default is accepted, every `min`/`max` and choice is accepted, and values just outside them are rejected on the same field.
 
@@ -252,7 +252,7 @@ The schema lives in [`api/schema.json`](api/schema.json). The server embeds it a
 }
 ```
 
-`min`, `max`, `unit`, `choices` and `description` are optional. For `enum`, `choices` lists the allowed values; on a number it lists preset values (`horizon_ns`, `base_interval_ns`). `min_from` names a sibling field whose value is the minimum. A `distribution` field takes any kind of its `family`. Each agent's `default` is the population a new one starts from; all defaults together give the example request body below.
+`min`, `max`, `unit`, `choices` and `description` are optional. For `enum`, `choices` lists the allowed values; on a number it lists preset values (`horizon_ns`, `burn_in_ns`, `base_interval_ns`). `min_from` names a sibling field whose value is the minimum. A `distribution` field takes any kind of its `family`. Each agent's `default` is the population a new one starts from; all defaults together give the example request body below.
 
 ### 2. `POST /api/simulations` — submit a run
 
@@ -272,6 +272,7 @@ The backend does not block until the simulation finishes — it returns immediat
 {
   "seed": 42,
   "horizon_ns": 60000000000,          // 60 simulated seconds; min 1 min, max 24 hours
+  "burn_in_ns": 0,                     // simulated before the horizon and discarded; at most half of it, 0 if left out
   "base_interval_ns": 100000000,       // 100ms — the smallest candle
 
   "instrument": {
@@ -374,7 +375,7 @@ Lightweight. Returns the current state of a run.
 // queued
 { "run_id": "r_8f3a1b", "status": "queued" }
 
-// running — progress is simulated_time_elapsed / horizon
+// running — progress is simulated_time_elapsed / (burn_in + horizon)
 { "run_id": "r_8f3a1b", "status": "running", "progress": 0.42 }
 
 // done
@@ -416,11 +417,11 @@ Polling with `from` set to the number of buckets already received returns only t
 
 | Field | Type | Unit | Description |
 |---|---|---|---|
-| `horizon_ns` | int64 | ns | Total simulated time requested |
+| `horizon_ns` | int64 | ns | Measured time requested; the results cover all of it |
 | `base_interval_ns` | int64 | ns | Candle width (100,000,000 = 100ms) |
 | `tick_size` | int | price units | Smallest price increment |
 | `price_scale` | int | | ticks / price\_scale = display price |
-| `burn_in_ns` | int64 | ns | Discarded warm-up time before measurement |
+| `burn_in_ns` | int64 | ns | Discarded warm-up time before measurement. The agents trade in it, but candles, series, market quality, agent stats and engine stats all start after it, and P&L counts only trades made after it. `sim_wall_ms` includes it |
 | `sim_wall_ms` | int64 | ms | Wall-clock time spent simulating, without the pacing waits that make short runs render progressively; `null` while incomplete |
 
 **`candles` — columnar, base resolution (100ms), trade-price based:**

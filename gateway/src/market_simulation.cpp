@@ -112,6 +112,7 @@ std::int64_t max_signal_delay(const SimConfig& config) {
 
 MarketSimulation::MarketSimulation(const SimConfig& config)
     : config_(config),
+      end_ns_(config.burn_in_ns + config.horizon_ns),
       bucket_count_(config.horizon_ns / config.base_interval_ns),
       fundamental_(
           sim::FundamentalParams{
@@ -163,7 +164,7 @@ MarketSimulation::MarketSimulation(const SimConfig& config)
 
     book_history_.push_back(book_.top(0));
     for (std::uint32_t a = 0; a < agents_.size(); ++a) {
-        if (const std::int64_t t = sim::start(agents_[a].agent, 0); t < config_.horizon_ns) {
+        if (const std::int64_t t = sim::start(agents_[a].agent, 0); t < end_ns_) {
             queue_.push(t, {a, Wakeup{}});
         }
         if (agents_[a].signal_period_ns > 0) {
@@ -176,13 +177,10 @@ Bucket MarketSimulation::next_bucket() {
     return next_bucket([] { return false; }).value();
 }
 
-std::optional<Bucket> MarketSimulation::next_bucket(const std::function<bool()>& stop) {
-    const std::int64_t start = bucket_ * config_.base_interval_ns;
-    const std::int64_t end = start + config_.base_interval_ns;
-
+bool MarketSimulation::run_until(std::int64_t end, const std::function<bool()>& stop) {
     while (!queue_.empty() && queue_.next_time() < end) {
         if (stop()) {
-            return std::nullopt;
+            return false;
         }
         check_size();
         auto event = queue_.pop();
@@ -190,6 +188,58 @@ std::optional<Bucket> MarketSimulation::next_bucket(const std::function<bool()>&
         handle(event.time_ns, event.payload);
     }
     fundamental_.advance(end);
+    return true;
+}
+
+bool MarketSimulation::burn_in_step(const std::function<bool()>& stop) {
+    const std::int64_t end = std::min(burned_in_ns_ + config_.base_interval_ns, config_.burn_in_ns);
+    if (!run_until(end, stop)) {
+        return false;
+    }
+    burned_in_ns_ = end;
+    if (!in_burn_in()) {
+        start_measuring();
+    }
+    return true;
+}
+
+void MarketSimulation::start_measuring() {
+    // The metrics that need a mid or a spread start from the current book
+    const sim::BookTop top = book_.top(config_.burn_in_ns);
+    const analytics::BookSnapshot book{.t = config_.burn_in_ns, .bid = top.bid, .ask = top.ask};
+
+    buckets_ = analytics::BucketAggregator(last_trade_price_);
+    buckets_.on_book(book);
+    quality_ = analytics::MarketQualityAccumulator(kMarkoutHorizonNs);
+    quality_.on_book(book);
+    for (PopulationMarkout& m : markouts_) {
+        m = PopulationMarkout{analytics::MarkoutTracker(kMarkoutHorizonNs)};
+        m.tracker.on_book(book, [](const analytics::ResolvedTrade&) {});
+    }
+
+    // Positions too: P&L is that of the trades from here on. Orders already in
+    // the book can still trade, but don't count for the fill ratio.
+    ledgers_.assign(ledgers_.size(), Ledger{});
+    live_limits_.clear();
+    times_to_fill_.clear();
+
+    counters_ = {};
+    latency_ = {};
+    engine_ns_ = 0;
+}
+
+std::optional<Bucket> MarketSimulation::next_bucket(const std::function<bool()>& stop) {
+    while (in_burn_in()) {
+        if (!burn_in_step(stop)) {
+            return std::nullopt;
+        }
+    }
+
+    const std::int64_t start = bucket_ * config_.base_interval_ns;  // as reported
+    const std::int64_t end = config_.burn_in_ns + start + config_.base_interval_ns;
+    if (!run_until(end, stop)) {
+        return std::nullopt;
+    }
     const double value = fundamental_.at(end);
 
     // Depth is only reported at bucket boundaries
@@ -235,13 +285,13 @@ void MarketSimulation::handle(std::int64_t now, Event& event) {
                     sim::on_book(slot.agent, book_seen_at(seen), pending_);
                 }
                 const std::int64_t next = sim::on_wakeup(slot.agent, now, pending_);
-                if (next < config_.horizon_ns) {
+                if (next < end_ns_) {
                     queue_.push(next, {a, Wakeup{}});
                 }
                 send(now, a);
             } else if constexpr (std::is_same_v<T, Signal>) {
                 sim::on_signal(slot.agent, fundamental_.at(now - slot.signal_delay_ns), pending_);
-                if (now + slot.signal_period_ns < config_.horizon_ns) {
+                if (now + slot.signal_period_ns < end_ns_) {
                     queue_.push(now + slot.signal_period_ns, {a, Signal{}});
                 }
                 send(now, a);
@@ -264,7 +314,7 @@ void MarketSimulation::send(std::int64_t now, std::uint32_t a) {
     const sim::Distribution& latency = config_.populations[slot.population].order_latency;
     for (const sim::Command& command : pending_) {
         const std::int64_t at = slot.to_book.arrival(now, draw_latency(latency, slot.latency_rng));
-        if (at < config_.horizon_ns) {
+        if (at < end_ns_) {
             queue_.push(at, {a, Arrive{command}});
         }
     }
@@ -275,7 +325,7 @@ void MarketSimulation::deliver(std::int64_t now, std::uint32_t a, Message what) 
     AgentSlot& slot = agents_[a];
     const sim::Distribution& latency = config_.populations[slot.population].feed_latency;
     const std::int64_t at = slot.to_agent.arrival(now, draw_latency(latency, slot.latency_rng));
-    if (at < config_.horizon_ns) {
+    if (at < end_ns_) {
         queue_.push(at, {a, what});
     }
 }
@@ -404,14 +454,14 @@ sim::BookTop MarketSimulation::book_seen_at(std::int64_t t) const {
 }
 
 double MarketSimulation::final_mid() const {
-    const sim::BookTop top = book_.top(config_.horizon_ns);
+    const sim::BookTop top = book_.top(end_ns_);
     return top.two_sided() ? top.mid() : static_cast<double>(last_trade_price_);
 }
 
 SimSummary MarketSimulation::summary() {
-    const analytics::MarketQualityStats q = quality_.finish(config_.horizon_ns);
+    const analytics::MarketQualityStats q = quality_.finish(end_ns_);
     for (PopulationMarkout& m : markouts_) {
-        m.tracker.finish(config_.horizon_ns, [&](const analytics::ResolvedTrade& r) {
+        m.tracker.finish(end_ns_, [&](const analytics::ResolvedTrade& r) {
             const auto qty = static_cast<double>(r.trade.qty);
             m.sum += qty * analytics::markout_ticks(r, r.trade.aggressor);
             m.qty += qty;
