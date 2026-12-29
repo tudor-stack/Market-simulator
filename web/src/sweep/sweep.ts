@@ -24,11 +24,13 @@ export interface SweepParam {
 const isNumeric = (spec: ParamSpec) => spec.type === 'int' || spec.type === 'float';
 
 // Every numeric parameter `config` has, distributions included. Not the seed:
-// the seeds are the same at every value, so only the parameter changes.
+// the seeds are the same at every value, so only the parameter changes. Nor the
+// settings without effect: every value would give the same market.
 export function sweepParams(schema: ApiSchema, config: SimConfig): SweepParam[] {
   const out: SweepParam[] = [];
   const add = (specs: ParamSpec[], base: string, group: string, prefix = '') => {
     for (const spec of specs) {
+      if (spec.no_effect_yet) continue;
       const path = join(base, spec.path);
       const label = `${prefix}${spec.label}`;
       if (spec.type === 'distribution' && spec.family) {

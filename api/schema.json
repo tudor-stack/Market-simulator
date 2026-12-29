@@ -60,6 +60,7 @@
     {
       "path": "instrument.tick_size",
       "label": "Tick size",
+      "no_effect_yet": true,
       "group": "market",
       "type": "int",
       "default": 1,
@@ -69,6 +70,7 @@
     {
       "path": "instrument.lot_size",
       "label": "Lot size",
+      "no_effect_yet": true,
       "group": "market",
       "type": "int",
       "default": 1,
@@ -78,6 +80,7 @@
     {
       "path": "instrument.price_band_ticks",
       "label": "Price band",
+      "no_effect_yet": true,
       "group": "market",
       "type": "int",
       "default": 5000,
@@ -121,6 +124,7 @@
     {
       "path": "rules.allocation",
       "label": "Allocation",
+      "no_effect_yet": true,
       "group": "rules",
       "type": "enum",
       "default": "price_time",
@@ -153,6 +157,7 @@
     {
       "path": "rules.post_only_enabled",
       "label": "Post-only orders",
+      "no_effect_yet": true,
       "group": "rules",
       "type": "bool",
       "default": true
@@ -160,6 +165,7 @@
     {
       "path": "rules.market_order_protection_ticks",
       "label": "Market order protection",
+      "no_effect_yet": true,
       "group": "rules",
       "type": "int",
       "default": 50,
@@ -171,6 +177,7 @@
     {
       "path": "rules.self_trade_prevention",
       "label": "Self-trade prevention",
+      "no_effect_yet": true,
       "group": "rules",
       "type": "enum",
       "default": "cancel_oldest",
@@ -184,6 +191,7 @@
     {
       "path": "engine.threading",
       "label": "Threading",
+      "no_effect_yet": true,
       "group": "engine",
       "type": "enum",
       "default": "A",
