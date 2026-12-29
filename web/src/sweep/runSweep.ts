@@ -2,13 +2,13 @@
 
 import { ApiError, cancelSimulation, getResult, getStatus, submitSimulation } from '../api/client';
 import type { SimConfig, SimResult } from '../api/types';
-import type { Sweep, SweepPoint } from './sweep';
+import type { Sweep, SweepPoint, SweepRun } from './sweep';
 
 const POLL_MS = 500; // status polling, as in the README
 
 export interface SweepProgress {
   points: SweepPoint[]; // one per value, filled in as runs finish
-  current: number; // index of the run in progress
+  current: number; // index in sweep.runs of the run in progress
   progress: number; // of that run, 0..1
 }
 
@@ -59,27 +59,30 @@ async function runOne(
 // Calls `onUpdate` on every change. Resolves when all runs have ended or
 // `signal` aborts; rejects if the server can't be reached.
 export async function runSweep(
-  { values, configs }: Sweep,
+  { values, seeds, runs }: Sweep,
   signal: AbortSignal,
   onUpdate: (progress: SweepProgress) => void,
   pollMs = POLL_MS,
 ): Promise<void> {
-  let points: SweepPoint[] = values.map((value) => ({ value, quality: null, agents: null, error: null }));
-  const fill = (i: number, patch: Partial<SweepPoint>) => {
-    points = points.map((p, j) => (j === i ? { ...p, ...patch } : p));
-  };
+  const waiting: SweepRun = { quality: null, agents: null, error: null };
+  let points: SweepPoint[] = values.map((value) => ({ value, runs: seeds.map(() => waiting) }));
 
-  for (const [i, config] of configs.entries()) {
+  for (const [i, { value, seed, config }] of runs.entries()) {
+    const fill = (patch: Partial<SweepRun>) => {
+      const replace = (p: SweepPoint) => ({ ...p, runs: p.runs.with(seed, { ...waiting, ...patch }) });
+      points = points.map((p, v) => (v === value ? replace(p) : p));
+    };
+
     if (signal.aborted) return;
     onUpdate({ points, current: i, progress: 0 });
     try {
       const result = await runOne(config, signal, pollMs, (progress) => onUpdate({ points, current: i, progress }));
       if (!result) return;
-      fill(i, { quality: result.market_quality, agents: result.agents });
+      fill({ quality: result.market_quality, agents: result.agents });
     } catch (e) {
       const rejected = e instanceof ApiError && e.httpStatus === 400;
       if (!(e instanceof RunFailed) && !rejected) throw e;
-      fill(i, { error: e.message });
+      fill({ error: e.message });
     }
     onUpdate({ points, current: i, progress: 1 });
   }
