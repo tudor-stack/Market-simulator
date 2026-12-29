@@ -52,7 +52,7 @@ export const defaultConfig: SimConfig = {
     {
       type: 'informed',
       count: 10,
-      params: { signal_noise: 2.5, signal_delay_ms: 100, threshold_ticks: 3, aggression: 0.5 },
+      params: { signal_noise: 2.5, signal_delay_ms: 100, threshold_ticks: 3, aggression: 0.5, inventory_limit: 0 },
       feed_latency: { kind: 'lognormal', median_ns: 50_000, sigma: 0.6 },
       order_latency: { kind: 'lognormal', median_ns: 30_000, sigma: 0.6 },
     },

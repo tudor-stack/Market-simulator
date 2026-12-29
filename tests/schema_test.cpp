@@ -170,6 +170,14 @@ TEST(Schema, FeePassthroughCanBeLeftOut) {
     EXPECT_EQ(passthrough(), 0);
 }
 
+TEST(Schema, InformedInventoryLimitCanBeLeftOut) {
+    json body = default_config();
+    body["populations"][2]["params"].erase("inventory_limit");
+    const auto config = si::api::parse_config(body);
+    EXPECT_EQ(std::get<si::gateway::InformedParams>(config.populations[2].params).inventory_limit,
+              0);
+}
+
 TEST(Schema, EveryChoiceIsAcceptedAndOthersAreNot) {
     const json base = default_config();
     for (const auto& p : schema()["params"]) {

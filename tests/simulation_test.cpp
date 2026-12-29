@@ -500,6 +500,52 @@ TEST(MarketSimulation, MeasuresEveryBookCommand) {
 
 // The tape is the whole input of the book: replayed on an empty one, without
 // agents, it gives the trades of the run
+// Positions as the book sees them, fill by fill, so orders and fills that are
+// still on their way to or from the trader count
+TEST(MarketSimulation, InformedTradersStayWithinTheirInventoryLimit) {
+    const auto largest_position = [](std::int64_t limit) {
+        SimConfig config = make_config(8);
+        constexpr std::size_t kInformed = 2;
+        std::get<sim::InformedParams>(config.populations[kInformed].params).inventory_limit = limit;
+        std::uint32_t first = 0;
+        for (std::size_t p = 0; p < kInformed; ++p) {
+            first += static_cast<std::uint32_t>(config.populations[p].count);
+        }
+        const auto end = first + static_cast<std::uint32_t>(config.populations[kInformed].count);
+
+        const auto path = std::filesystem::temp_directory_path() / "si_inventory_test.tape";
+        MarketSimulation simulation(config);
+        si::bench::FlowTapeWriter writer(path, config.seed, 1);
+        simulation.record_to(&writer);
+        while (!simulation.done()) {
+            (void)simulation.next_bucket();
+        }
+        writer.finish();
+        const si::bench::FlowTape tape = si::bench::read_flow_tape(path);
+        std::filesystem::remove(path);
+
+        sim::FakeBook book;
+        sim::FakeBook::Events events;
+        std::map<std::uint32_t, std::int64_t> positions;
+        std::int64_t largest = 0;
+        for (const auto& record : tape.records) {
+            events.clear();
+            book.execute(record.t, record.command, events);
+            for (const sim::Fill& fill : events.fills) {
+                const std::uint32_t agent = sim::agent_of(fill.id);
+                if (agent >= first && agent < end) {
+                    positions[agent] += sim::sign(fill.side) * fill.qty;
+                    largest = std::max(largest, std::abs(positions[agent]));
+                }
+            }
+        }
+        return largest;
+    };
+    EXPECT_GT(largest_position(0), 200);
+    EXPECT_EQ(largest_position(200), 200);  // reached, never passed
+    EXPECT_EQ(largest_position(7), 7);
+}
+
 TEST(MarketSimulation, RecordsATapeThatReplaysTheRun) {
     const SimConfig config = make_config(8);
     const auto path = std::filesystem::temp_directory_path() / "si_simulation_test.tape";
