@@ -170,7 +170,18 @@ The primary interface is not a trading screen — it is an experiment designer. 
 - Maker rebate sweep: how much of a rebate reaches the quoted spread? Agents ignore fees unless market makers have `fee_passthrough` above 0, and quotes are whole ticks, so use fees of 1 bps (1 tick at the default price) or more.
 - Latency stratification: a market with a fast minority versus one with uniform latency at the same mean.
 - Price-time versus pro-rata allocation.
-- Informed trader density: spread should widen endogenously.
+- Informed trader density: spread should widen endogenously. [Done](docs/experiments/informed_traders.md), see below.
+
+### First Result: Informed Traders and the Spread
+
+![Effective spread, adverse selection and market makers' P&L against the number of informed traders](docs/experiments/informed_traders.svg)
+
+*Mean of 10 seeds with its 95% interval.* The textbook expectation is that more informed traders widen the spread and cost market makers money. In this model that is only half right:
+
+- The first informed traders **halve** the spread, because half of their orders rest inside it. When they can only take, the spread widens with every step, as expected.
+- Market makers earn **more**, not less. Signals are noisy, so with more traders someone is always wrong enough to trade, and the makers earn from that. With nearly exact signals the gain almost disappears.
+
+Setup, controls and limits are in [the full report](docs/experiments/informed_traders.md).
 
 ---
 
@@ -789,7 +800,7 @@ tests/        unit, reference implementation, differential fuzz, determinism
 web/          browser client
 configs/      baseline, scenarios, experiment definitions
 docs/         design notes and experiment results
-scripts/      hook scripts and development utilities
+scripts/      hook scripts, experiment.py (runs experiments through the API)
 ```
 
 ---
