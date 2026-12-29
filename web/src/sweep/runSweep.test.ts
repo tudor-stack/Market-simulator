@@ -15,7 +15,7 @@ interface Run {
   status: 'running' | 'completed' | 'cancelled' | 'failed';
 }
 let runs: Run[] = [];
-let failAt: number | null = null; // taker fee of a run that fails
+let failAt: { fee: number; seed: number } | null = null; // the run that fails
 let overlapping = false;
 let resultUrls: string[] = [];
 
@@ -27,7 +27,8 @@ const server = setupServer(
   }),
   http.get('*/api/simulations/:id', ({ params }) => {
     const run = runs[Number(params.id)];
-    if (++run.polls === 3) run.status = run.config.rules.taker_fee_bps === failAt ? 'failed' : 'completed';
+    const fails = run.config.rules.taker_fee_bps === failAt?.fee && run.config.seed === failAt.seed;
+    if (++run.polls === 3) run.status = fails ? 'failed' : 'completed';
     const error = run.status === 'failed' ? { code: 'simulation_failed', message: 'too many messages' } : undefined;
     return HttpResponse.json({ run_id: params.id, status: run.status, progress: run.polls / 3, error });
   }),
@@ -51,9 +52,9 @@ afterEach(() => {
   resultUrls = [];
 });
 
-function sweepOf(count: number): Sweep {
+function sweepOf(count: number, seeds = 1): Sweep {
   const param = sweepParams(schema, defaultConfig).find((p) => p.path === 'rules.taker_fee_bps')!;
-  const plan = planSweep(schema, defaultConfig, param, { from: 1, to: count, runs: count });
+  const plan = planSweep(schema, defaultConfig, param, { from: 1, to: count, steps: count, seeds });
   if (!plan.ok) throw new Error('bad sweep');
   return plan.sweep;
 }
@@ -77,7 +78,7 @@ describe('runSweep', () => {
     const updates = await run(sweepOf(4));
     expect(overlapping).toBe(false);
     expect(runs.map((r) => r.config.rules.taker_fee_bps)).toEqual([1, 2, 3, 4]);
-    expect(updates.at(-1)!.points.map((p) => [p.value, p.quality?.realized_spread_bps, p.error])).toEqual([
+    expect(updates.at(-1)!.points.map((p) => [p.value, p.runs[0].quality?.realized_spread_bps, p.runs[0].error])).toEqual([
       [1, 1, null],
       [2, 2, null],
       [3, 3, null],
@@ -100,10 +101,20 @@ describe('runSweep', () => {
   });
 
   it('goes on after a run that failed', async () => {
-    failAt = 2;
+    failAt = { fee: 2, seed: defaultConfig.seed };
     const points = (await run(sweepOf(3))).at(-1)!.points;
-    expect(points.map((p) => p.error)).toEqual([null, 'too many messages', null]);
-    expect(points.map((p) => p.quality !== null)).toEqual([true, false, true]);
+    expect(points.map((p) => p.runs[0].error)).toEqual([null, 'too many messages', null]);
+    expect(points.map((p) => p.runs[0].quality !== null)).toEqual([true, false, true]);
+  });
+
+  it('collects one run per seed under each value, and leaves out only the one that failed', async () => {
+    failAt = { fee: 2, seed: defaultConfig.seed + 1 };
+    const { points } = (await run(sweepOf(2, 3))).at(-1)!;
+    expect(points.map((p) => p.runs.map((r) => r.quality?.realized_spread_bps ?? r.error))).toEqual([
+      [1, 1, 1],
+      [2, 'too many messages', 2],
+    ]);
+    expect(runs.map((r) => r.config.seed - defaultConfig.seed)).toEqual([0, 0, 1, 1, 2, 2]);
   });
 
   it('stops when the server is gone', async () => {

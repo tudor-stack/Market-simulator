@@ -1,4 +1,5 @@
-// A parameter sweep: the same config and seed over a range of one parameter.
+// A parameter sweep: the same config over a range of one parameter, with the
+// same seeds at every value.
 // Building the configs, and reading a metric back from the results.
 
 import type { AgentStats, ApiSchema, MarketQuality, ParamSpec, SimConfig } from '../api/types';
@@ -6,8 +7,10 @@ import { AGENTS, QUALITY, type Metric } from '../compare/compareRuns';
 import { formatParam, keyByType, populationLabel } from '../compare/diffConfig';
 import { getPath, join, kindSpec, setPath, validateConfig } from '../config/schema';
 
-export const MIN_SWEEP_RUNS = 2;
-export const MAX_SWEEP_RUNS = 10;
+export const MIN_STEPS = 2;
+export const MAX_STEPS = 10;
+export const MAX_SEEDS = 10;
+export const MAX_RUNS = 50;
 
 // --- Parameters --------------------------------------------------------------------
 
@@ -21,7 +24,7 @@ export interface SweepParam {
 const isNumeric = (spec: ParamSpec) => spec.type === 'int' || spec.type === 'float';
 
 // Every numeric parameter `config` has, distributions included. Not the seed:
-// it stays the same, so that only the parameter changes between runs.
+// the seeds are the same at every value, so only the parameter changes.
 export function sweepParams(schema: ApiSchema, config: SimConfig): SweepParam[] {
   const out: SweepParam[] = [];
   const add = (specs: ParamSpec[], base: string, group: string, prefix = '') => {
@@ -56,14 +59,15 @@ export const paramName = (p: SweepParam) => `${p.group}: ${p.label}`;
 export interface Range {
   from: number;
   to: number;
-  runs: number;
+  steps: number; // values, both ends included
+  seeds: number; // runs per value
 }
 
 // Without the noise of binary fractions: 0.30000000000000004 -> 0.3
 const tidy = (x: number) => Number(x.toPrecision(12));
 
 // A first guess to edit: from half to twice the current value, within its limits
-export function suggestRange({ spec, path }: SweepParam, config: SimConfig, runs: number): Range {
+export function suggestRange({ spec, path }: SweepParam, config: SimConfig, steps: number, seeds: number): Range {
   const value = getPath(config, path) as number;
   const min = spec.min ?? -Infinity;
   const max = spec.max ?? Infinity;
@@ -74,31 +78,52 @@ export function suggestRange({ spec, path }: SweepParam, config: SimConfig, runs
   let to = Number.isFinite(value) ? Math.max(value / 2, value * 2) : 0;
   if (isInt) [from, to] = [Math.floor(from), Math.ceil(to)];
   if (from === to) to = from + 1;
-  // Enough room for a different whole number in every run
-  if (isInt) to = Math.max(to, clamp(from) + runs - 1);
-  return { from: tidy(clamp(from)), to: tidy(clamp(to)), runs };
+  // Enough room for a different whole number at every step
+  if (isInt) to = Math.max(to, clamp(from) + steps - 1);
+  return { from: tidy(clamp(from)), to: tidy(clamp(to)), steps, seeds };
 }
 
 // Evenly spaced, both ends included. Whole numbers are rounded, and a value is
-// never run twice, so a narrow range gives fewer runs.
-export function sweepValues(spec: ParamSpec, { from, to, runs }: Range): number[] {
-  const values = Array.from({ length: runs }, (_, i) => {
-    const x = from + ((to - from) * i) / (runs - 1);
+// never repeated, so a narrow range gives fewer of them.
+export function sweepValues(spec: ParamSpec, { from, to, steps }: Range): number[] {
+  const values = Array.from({ length: steps }, (_, i) => {
+    const x = from + ((to - from) * i) / (steps - 1);
     return spec.type === 'int' ? Math.round(x) : tidy(x);
   });
   return [...new Set(values)];
 }
 
+// The form's seed and the ones after it, the same at every value (common random
+// numbers): a difference between two values is then not one of luck
+export function sweepSeeds(seed: number, count: number): number[] {
+  const left = Number.MAX_SAFE_INTEGER - seed; // after the largest seed, go on from 0
+  return Array.from({ length: count }, (_, i) => (i <= left ? seed + i : i - left - 1));
+}
+
+export interface PlannedRun {
+  value: number; // index in `values`
+  seed: number; // index in `seeds`
+  config: SimConfig;
+}
+
 export interface Sweep {
   param: SweepParam;
   values: number[];
-  configs: SimConfig[]; // one per value
+  seeds: number[];
+  runs: PlannedRun[]; // in the order they run
+}
+
+// The server keeps a run going for at least this long, so it can be watched:
+// 0.1 s per simulated second, between 3 and 30 s. Long or busy runs take longer.
+export function shortestTimeSec({ runs }: Sweep): number {
+  return runs.reduce((s, { config }) => s + Math.min(Math.max(config.horizon_ns / 10e9, 3), 30), 0);
 }
 
 export interface RangeErrors {
   from?: string;
   to?: string;
-  runs?: string;
+  steps?: string;
+  seeds?: string;
   other?: string; // not about one of the fields
 }
 
@@ -117,10 +142,12 @@ export function planSweep(schema: ApiSchema, config: SimConfig, param: SweepPara
     if (message) errors[end] = message;
   }
   if (!errors.from && !errors.to && range.from >= range.to) errors.to = 'must be more than the start';
-  const { runs } = range;
-  if (!Number.isInteger(runs) || runs < MIN_SWEEP_RUNS || runs > MAX_SWEEP_RUNS) {
-    errors.runs = `must be between ${MIN_SWEEP_RUNS} and ${MAX_SWEEP_RUNS}`;
-  }
+  const outside = (x: number, min: number, max: number) =>
+    Number.isInteger(x) && x >= min && x <= max ? undefined : `must be between ${min} and ${max}`;
+  const steps = outside(range.steps, MIN_STEPS, MAX_STEPS);
+  const count = outside(range.seeds, 1, MAX_SEEDS);
+  if (steps) errors.steps = steps;
+  if (count) errors.seeds = count;
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
   // Values in between can still break a rule (a base candle of 150 ms), or make
@@ -131,16 +158,30 @@ export function planSweep(schema: ApiSchema, config: SimConfig, param: SweepPara
     const message = Object.values(validateConfig(schema, c))[0];
     if (message) return { ok: false, errors: { other: `At ${formatParam(spec, values[i])}: ${message}` } };
   }
-  return { ok: true, sweep: { param, values, configs } };
+  if (values.length * range.seeds > MAX_RUNS) {
+    return {
+      ok: false,
+      errors: { seeds: `at most ${MAX_RUNS} runs: use up to ${Math.floor(MAX_RUNS / values.length)} here, or fewer values` },
+    };
+  }
+
+  // One seed after another, so the whole range shows early and then gets firmer
+  const seeds = sweepSeeds(config.seed, range.seeds);
+  const runs = seeds.flatMap((seed, s) => configs.map((c, v) => ({ value: v, seed: s, config: { ...c, seed } })));
+  return { ok: true, sweep: { param, values, seeds, runs } };
 }
 
 // --- Results --------------------------------------------------------------------------
 
-export interface SweepPoint {
-  value: number;
+export interface SweepRun {
   quality: MarketQuality | null; // null until the run has finished
   agents: AgentStats[] | null;
   error: string | null; // why the run failed
+}
+
+export interface SweepPoint {
+  value: number;
+  runs: SweepRun[]; // one per seed, in the order of the seeds
 }
 
 export interface SweepMetric {
@@ -148,22 +189,27 @@ export interface SweepMetric {
   group: string;
   label: string;
   format: (x: number) => string;
-  get: (point: SweepPoint) => number | null; // null: no result, or no such agents in that run
+  formatDiff: (size: number) => string; // of a difference or an interval, without sign
+  get: (run: SweepRun) => number | null; // null: no result, or no such agents in that run
 }
 
+// The metric at one value of the parameter, one entry per seed
+export const perSeed = (metric: SweepMetric, point: SweepPoint) => point.runs.map(metric.get);
+
 export function sweepMetrics(schema: ApiSchema, config: SimConfig): SweepMetric[] {
-  const make = <T>(metric: Metric<T>, id: string, group: string, pick: (p: SweepPoint) => T | null | undefined) => ({
+  const make = <T>(metric: Metric<T>, id: string, group: string, pick: (run: SweepRun) => T | null | undefined) => ({
     key: `${id}/${metric.label}`,
     group,
     label: metric.label,
     format: metric.format,
-    get: (point: SweepPoint) => {
-      const source = pick(point);
+    formatDiff: metric.formatDiff ?? metric.format,
+    get: (run: SweepRun) => {
+      const source = pick(run);
       return source == null ? null : metric.get(source);
     },
   });
   return [
-    ...QUALITY.map((m) => make(m, 'quality', 'Market quality', (p) => p.quality)),
+    ...QUALITY.map((m) => make(m, 'quality', 'Market quality', (run) => run.quality)),
     ...[...keyByType(config.populations).keys()].flatMap((key) =>
       AGENTS.map((m) =>
         make(m, key, populationLabel(schema, key), ({ agents }) => {

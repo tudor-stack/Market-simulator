@@ -601,6 +601,12 @@
     stroke-width: 2;
 }
 
+.sweep-interval {
+    fill: none;
+    stroke: #2a78d6;
+    stroke-width: 1.5;
+}
+
 .sweep-hit {
     fill: transparent;
 }
@@ -615,4 +621,30 @@
 
 .sweep-selected td {
     font-weight: 600;
+}
+
+.sweep-spread {
+    color: var(--text);
+    font-weight: 400;
+}
+
+.sweep-table-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 10px;
+}
+
+    .sweep-table-head h3 {
+        margin: 0;
+    }
+
+    .sweep-table-head label {
+        font-size: 13px;
+    }
+
+.sweep-unclear {
+    opacity: 0.55;
 }
