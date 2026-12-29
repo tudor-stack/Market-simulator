@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   autocorrelation,
+  autocorrelationErrors,
   excessKurtosis,
   logReturns,
   measureRealism,
@@ -73,6 +74,14 @@ describe('measureRealism', () => {
     }
   });
 
+  it('does not take changing volatility for a pattern in the returns', () => {
+    // Lengths of real runs: 10 min and 1 h of 1 s returns
+    for (const n of [600, 3_600]) {
+      const found = Array.from({ length: 100 }, (_, seed) => measureRealism(series.clustered(n, seed))!);
+      expect(found.filter((r) => r.unpredictable.verdict === 'no').length, `n ${n}`).toBeLessThanOrEqual(4);
+    }
+  });
+
   it('does not take the tick size for fat tails', () => {
     for (const seed of SEEDS) {
       const r = measureRealism(series.ticks(0.3)(6_000, seed))!;
@@ -106,6 +115,19 @@ describe('autocorrelation', () => {
   it('decays like the process that made it', () => {
     const acf = autocorrelation(series.trending(50_000, 1), 3);
     [0.3, 0.09, 0.027].forEach((x, i) => expect(acf[i]).toBeCloseTo(x, 1.5));
+  });
+});
+
+describe('autocorrelationErrors', () => {
+  it('matches the spread over many series, also when volatility changes', () => {
+    for (const make of [series.normal, series.clustered]) {
+      const runs = Array.from({ length: 300 }, (_, seed) => make(2_000, seed));
+      const lag1 = runs.map((r) => autocorrelation(r, 1)[0]);
+      const spread = Math.sqrt(lag1.reduce((s, x) => s + x * x, 0) / lag1.length);
+      const predicted = runs.reduce((s, r) => s + autocorrelationErrors(r, 1)[0], 0) / runs.length;
+      expect(predicted / spread).toBeGreaterThan(0.85);
+      expect(predicted / spread).toBeLessThan(1.15);
+    }
   });
 });
 

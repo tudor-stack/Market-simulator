@@ -54,6 +54,21 @@ export function autocorrelation(xs: number[], maxLag: number): number[] {
   });
 }
 
+// Standard error of each lag when the returns are unpredictable but their size is
+// not: busy periods add more noise than quiet ones. With a constant volatility it
+// is close to 1 / sqrt(n); with a changing one that would be too small, and
+// chance would pass for a pattern.
+export function autocorrelationErrors(xs: number[], maxLag: number): number[] {
+  const m = mean(xs);
+  const squares = xs.map((x) => (x - m) ** 2);
+  const variance = sum(squares);
+  return Array.from({ length: maxLag }, (_, k) => {
+    let s = 0;
+    for (let i = k + 1; i < squares.length; i++) s += squares[i] * squares[i - k - 1];
+    return Math.sqrt(s) / variance;
+  });
+}
+
 // 0 for a normal distribution
 export function excessKurtosis(xs: number[]): number {
   const m = mean(xs);
@@ -116,21 +131,21 @@ const MAX_PREDICTABLE = 0.1;
 const MIN_CLUSTERING = 0.05;
 
 const PREDICT_LAGS = 10;
-const PREDICT_Z = 3.29; // 99% for the largest of 10 lags
+const PREDICT_Z = 3.29; // 99% for all 10 lags together
 const CLUSTER_FROM = 11; // still there after 10 intervals: short bursts have faded
 const CLUSTER_TO = 20;
 
 // Below this nothing is said at all
 const MIN_RETURNS = 100;
 // Enough for every check on a normal series
-export const RETURNS_NEEDED = Math.ceil((PREDICT_Z / MAX_PREDICTABLE) ** 2);
+export const RETURNS_NEEDED = Math.ceil((Z99 / MAX_PREDICTABLE) ** 2);
 
 export interface Realism {
   returns: number; // how many
   zeros: number; // share of them that is exactly zero
   acf: number[]; // of returns, lag 1 first
   absAcf: number[]; // of absolute returns
-  band: number; // 95% of the lags of pure noise are within +-band
+  acfBand: number[]; // unpredictable returns stay within +- this at 95% of the lags
   fatTails: { verdict: Verdict; kurtosis: number; fromTicks: number };
   unpredictable: { verdict: Verdict; lag: number; correlation: number }; // the largest of lags 1..10
   clustering: { verdict: Verdict; correlation: number }; // mean over lags 11..20
@@ -153,13 +168,15 @@ export function measureRealism(returns: number[]): Realism | null {
   if (extra >= MIN_KURTOSIS && extra > margin) fat = 'yes';
   else if (extra + margin < MIN_KURTOSIS) fat = 'no';
 
-  let lag = 1;
-  for (let k = 2; k <= PREDICT_LAGS; k++) if (Math.abs(acf[k - 1]) > Math.abs(acf[lag - 1])) lag = k;
-  const largest = Math.abs(acf[lag - 1]);
-  const noise = PREDICT_Z / Math.sqrt(n);
+  const errors = autocorrelationErrors(returns, MAX_LAG);
+  const lags = Array.from({ length: PREDICT_LAGS }, (_, i) => i + 1);
+  const size = (k: number) => Math.abs(acf[k - 1]);
+  const largestOf = (ks: number[]) => ks.reduce((a, b) => (size(b) > size(a) ? b : a));
+  const patterns = lags.filter((k) => size(k) >= MAX_PREDICTABLE && size(k) > PREDICT_Z * errors[k - 1]);
+  const lag = largestOf(patterns.length > 0 ? patterns : lags);
   let unpredictable: Verdict = 'unknown';
-  if (largest >= MAX_PREDICTABLE && largest > noise) unpredictable = 'no';
-  else if (noise < MAX_PREDICTABLE) unpredictable = 'yes';
+  if (patterns.length > 0) unpredictable = 'no';
+  else if (size(lag) < MAX_PREDICTABLE && Z99 * errors[lag - 1] < MAX_PREDICTABLE) unpredictable = 'yes';
 
   const late = mean(absAcf.slice(CLUSTER_FROM - 1, CLUSTER_TO));
   const lateNoise = Z99 / Math.sqrt((CLUSTER_TO - CLUSTER_FROM + 1) * n);
@@ -172,7 +189,7 @@ export function measureRealism(returns: number[]): Realism | null {
     zeros,
     acf,
     absAcf,
-    band: Z95 / Math.sqrt(n),
+    acfBand: errors.map((e) => Z95 * e),
     fatTails: { verdict: fat, kurtosis, fromTicks: ticks.value },
     unpredictable: { verdict: unpredictable, lag, correlation: acf[lag - 1] },
     clustering: { verdict: clustering, correlation: late },

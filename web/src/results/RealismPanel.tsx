@@ -157,8 +157,8 @@ const BOTTOM = 40;
 
 function AutocorrelationChart({ realism, interval }: { realism: Realism; interval: string }) {
   const [lag, setLag] = useState<number | null>(null);
-  const { acf, absAcf, band } = realism;
-  const all = [...acf, ...absAcf, band, -band];
+  const { acf, absAcf, acfBand } = realism;
+  const all = [...acf, ...absAcf, ...acfBand, ...acfBand.map((b) => -b)];
   // Whole tenths; every second one is labelled when there are many
   const low = Math.floor(Math.min(...all) * 10);
   const high = Math.ceil(Math.max(...all) * 10);
@@ -191,7 +191,7 @@ function AutocorrelationChart({ realism, interval }: { realism: Realism; interva
         </span>
         <span>
           <i className="realism-key realism-key--band" />
-          Pure noise, 95%
+          Unpredictable returns, 95%
         </span>
       </figcaption>
       <div className="table-scroll">
@@ -214,7 +214,10 @@ function AutocorrelationChart({ realism, interval }: { realism: Realism; interva
               </text>
             </g>
           ))}
-          <rect className="realism-band" x={LEFT} width={width} y={y(band)} height={y(-band) - y(band)} />
+          <path
+            className="realism-band"
+            d={`${line(acfBand)}${acfBand.map((_, i) => `L${x(acf.length - i)},${y(-acfBand[acf.length - 1 - i])}`).join('')}Z`}
+          />
           {[1, 10, 20, 30, 40, 50].map((k) => (
             <text key={k} x={x(k)} y={HEIGHT - BOTTOM + 16} textAnchor="middle">
               {k}
