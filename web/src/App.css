@@ -366,6 +366,11 @@
     stroke: var(--text);
 }
 
+.realism-interval {
+    fill: none;
+    stroke: #2a78d6;
+    stroke-width: 1.5;
+}
 .realism-line {
     fill: none;
     stroke-width: 2;
