@@ -2,6 +2,7 @@ import type { SimResult } from '../api/types';
 import { AgentsTable } from './AgentsTable';
 import { EnginePanel } from './EnginePanel';
 import { MarketQualityPanel } from './MarketQualityPanel';
+import { RealismPanel } from './RealismPanel';
 
 interface Props {
   result: SimResult;
@@ -24,6 +25,7 @@ export function ResultsPanels({ result }: Props) {
       )}
       <MarketQualityPanel quality={result.market_quality} />
       <AgentsTable agents={result.agents} />
+      <RealismPanel result={result} />
       <EnginePanel engine={result.engine} />
     </div>
   );
