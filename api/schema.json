@@ -109,11 +109,32 @@
       "label": "Volatility",
       "group": "market",
       "type": "float",
-      "default": 0.0002,
+      "default": 0.0005,
       "min": 0,
       "max": 0.01,
       "unit": "/ s",
-      "description": "Per-second volatility of the hidden value V(t)"
+      "description": "Per-second volatility of the hidden value V(t); its average when it varies"
+    },
+    {
+      "path": "fundamental.volatility_variation",
+      "label": "Volatility variation",
+      "group": "market",
+      "type": "float",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "description": "How much the volatility of V(t) changes over time, as the standard deviation of its logarithm; 0 keeps it constant"
+    },
+    {
+      "path": "fundamental.volatility_memory_sec",
+      "label": "Volatility memory",
+      "group": "market",
+      "type": "float",
+      "default": 60,
+      "min": 0.1,
+      "max": 86400,
+      "unit": "s",
+      "description": "About how long a quiet or a busy period lasts"
     },
     {
       "path": "fundamental.jump_rate_per_sec",
@@ -352,7 +373,7 @@
       "label": "Informed traders",
       "description": "Trade when their noisy, delayed view of V(t) differs enough from the price",
       "params": [
-        { "path": "signal_noise", "label": "Signal noise", "type": "float", "default": 0.3, "min": 0, "max": 1000000000, "description": "Std dev of the estimate error, ticks" },
+        { "path": "signal_noise", "label": "Signal noise", "type": "float", "default": 2.5, "min": 0, "max": 1000000000, "description": "Std dev of each trader's own error about V(t), in ticks. When they all agree, the price lags behind V(t) and its returns become predictable" },
         { "path": "signal_delay_ms", "label": "Signal delay", "type": "int", "default": 100, "min": 0, "max": 86400000, "unit": "ms", "description": "The estimate is of V this long ago" },
         { "path": "threshold_ticks", "label": "Threshold", "type": "int", "default": 3, "min": 0, "max": 1000000000, "unit": "ticks", "description": "Minimum edge between estimate and touch to trade; size is the edge in lots" },
         { "path": "aggression", "label": "Aggression", "type": "float", "default": 0.5, "min": 0, "max": 1, "description": "Chance of crossing with an IOC; otherwise rests inside the spread" }
@@ -360,7 +381,7 @@
       "default": {
         "type": "informed",
         "count": 10,
-        "params": { "signal_noise": 0.3, "signal_delay_ms": 100, "threshold_ticks": 3, "aggression": 0.5 },
+        "params": { "signal_noise": 2.5, "signal_delay_ms": 100, "threshold_ticks": 3, "aggression": 0.5 },
         "feed_latency": { "kind": "lognormal", "median_ns": 50000, "sigma": 0.6 },
         "order_latency": { "kind": "lognormal", "median_ns": 30000, "sigma": 0.6 }
       }

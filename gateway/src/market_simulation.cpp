@@ -128,6 +128,8 @@ MarketSimulation::MarketSimulation(const SimConfig& config)
               .volatility_per_sec = config.fundamental.volatility_per_sec,
               .jump_rate_per_sec = config.fundamental.jump_rate_per_sec,
               .jump_size_ticks = config.fundamental.jump_size,
+              .volatility_variation = config.fundamental.volatility_variation,
+              .volatility_memory_sec = config.fundamental.volatility_memory_sec,
           },
           config.seed,
           max_signal_delay(config) + kMs),

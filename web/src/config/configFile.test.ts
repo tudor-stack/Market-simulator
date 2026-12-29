@@ -90,4 +90,14 @@ describe('listPaths', () => {
     expect(listPaths(['a', 'b'])).toBe('a, b');
     expect(listPaths(['a', 'b', 'c', 'd', 'e'])).toBe('a, b, c and 2 more');
   });
+
+  it('keeps the volatility constant in a file from before it could vary', () => {
+    const old = JSON.parse(configToJson(defaultConfig));
+    delete old.fundamental.volatility_variation;
+    delete old.fundamental.volatility_memory_sec;
+    const result = configFromJson(schema, JSON.stringify(old));
+    if (!result.ok) throw new Error(result.error);
+    expect(result.config.fundamental.volatility_variation).toBe(0);
+    expect(result.missing).toEqual(['fundamental.volatility_memory_sec']);
+  });
 });

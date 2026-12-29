@@ -56,7 +56,7 @@ config + seed → agents → orders → [matching engine] → feed → analytics
                         (agents react to the book)
 ```
 
-Nothing about the market is scripted. The only exogenous input is a latent fundamental value `V(t)` following a random walk. Price, spread, depth, volatility clustering, and market impact all emerge from agents reacting to each other and to their own delayed views of the book.
+Nothing about the market is scripted. The only exogenous input is a latent fundamental value `V(t)`: a random walk whose volatility rises and falls over time, as news does. Price, spread, depth, and market impact all emerge from agents reacting to each other and to their own delayed views of the book. Volatility clustering does not: it comes from `V(t)`, and disappears with `volatility_variation` at 0.
 
 ---
 
@@ -283,7 +283,9 @@ The backend does not block until the simulation finishes — it returns immediat
   },
 
   "fundamental": {
-    "volatility_per_sec": 0.0002,      // explicit time unit
+    "volatility_per_sec": 0.0005,      // explicit time unit; the average when it varies
+    "volatility_variation": 0.5,       // std of log volatility over time, 0 = constant; 0 if left out
+    "volatility_memory_sec": 60,       // about how long a quiet or busy period lasts
     "jump_rate_per_sec": 0.0,
     "jump_size": 0.0
   },
@@ -327,7 +329,7 @@ The backend does not block until the simulation finishes — it returns immediat
       "type": "informed",
       "count": 10,
       "params": {
-        "signal_noise": 0.3,
+        "signal_noise": 2.5,
         "signal_delay_ms": 100,
         "threshold_ticks": 3,
         "aggression": 0.5

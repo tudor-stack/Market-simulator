@@ -140,6 +140,15 @@ TEST(Schema, BurnInIsAtMostHalfTheDuration) {
     expect_rejected(body, "burn_in_ns", "more than half the duration");
 }
 
+// Configs saved before the volatility could vary keep the V(t) they had
+TEST(Schema, VolatilityIsConstantWhenVariationIsLeftOut) {
+    json body = default_config();
+    EXPECT_GT(si::api::parse_config(body).fundamental.volatility_variation, 0);
+    body["fundamental"].erase("volatility_variation");
+    body["fundamental"].erase("volatility_memory_sec");
+    EXPECT_EQ(si::api::parse_config(body).fundamental.volatility_variation, 0);
+}
+
 // Configs saved before the field existed must still run
 TEST(Schema, BurnInCanBeLeftOut) {
     json body = default_config();

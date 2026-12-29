@@ -31,7 +31,9 @@ struct Instrument {
 struct Fundamental {
     double volatility_per_sec;
     double jump_rate_per_sec;
-    double jump_size;  // ticks
+    double jump_size;                 // ticks
+    double volatility_variation = 0;  // see sim::FundamentalParams
+    double volatility_memory_sec = 60;
 };
 
 enum class Allocation : std::uint8_t { PriceTime, ProRata };

@@ -88,12 +88,19 @@ public:
         return v.is_number_integer() ? v.get<std::int64_t>() : static_cast<std::int64_t>(x);
     }
 
-    // For a field added after clients already had saved configs without it
+    // For fields added after clients already had saved configs without them
     [[nodiscard]] std::int64_t integer_or(std::string_view key,
                                           std::int64_t missing,
                                           std::int64_t min,
                                           std::int64_t max) const {
         return value_.contains(key) ? integer(key, min, max) : missing;
+    }
+
+    [[nodiscard]] double number_or(std::string_view key,
+                                   double missing,
+                                   double min,
+                                   double max) const {
+        return value_.contains(key) ? number(key, min, max) : missing;
     }
 
     [[nodiscard]] bool boolean(std::string_view key) const {
@@ -282,6 +289,8 @@ gateway::SimConfig parse_config(const json& body) {
         .volatility_per_sec = fundamental.number("volatility_per_sec", 0, 0.01),
         .jump_rate_per_sec = fundamental.number("jump_rate_per_sec", 0, 10),
         .jump_size = fundamental.number("jump_size", 0, kMaxTicks),
+        .volatility_variation = fundamental.number_or("volatility_variation", 0, 0, 1),
+        .volatility_memory_sec = fundamental.number_or("volatility_memory_sec", 60, 0.1, 86'400),
     };
 
     const Reader rules = r.object("rules");

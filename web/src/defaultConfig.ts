@@ -7,7 +7,13 @@ export const defaultConfig: SimConfig = {
   burn_in_ns: 0,
   base_interval_ns: 100e6,
   instrument: { tick_size: 1, initial_price: 10_000, lot_size: 1, price_band_ticks: 5_000 },
-  fundamental: { volatility_per_sec: 0.0002, jump_rate_per_sec: 0, jump_size: 0 },
+  fundamental: {
+    volatility_per_sec: 0.0005,
+    volatility_variation: 0.5,
+    volatility_memory_sec: 60,
+    jump_rate_per_sec: 0,
+    jump_size: 0,
+  },
   rules: {
     allocation: 'price_time',
     maker_fee_bps: -0.2,
@@ -45,7 +51,7 @@ export const defaultConfig: SimConfig = {
     {
       type: 'informed',
       count: 10,
-      params: { signal_noise: 0.3, signal_delay_ms: 100, threshold_ticks: 3, aggression: 0.5 },
+      params: { signal_noise: 2.5, signal_delay_ms: 100, threshold_ticks: 3, aggression: 0.5 },
       feed_latency: { kind: 'lognormal', median_ns: 50_000, sigma: 0.6 },
       order_latency: { kind: 'lognormal', median_ns: 30_000, sigma: 0.6 },
     },
