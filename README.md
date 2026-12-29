@@ -163,7 +163,7 @@ The primary interface is not a trading screen — it is an experiment designer. 
 - **Burn-in** discarded before measurement, with the length stated.
 - **Baseline validation before any experiment.** The baseline must reproduce known stylized facts — fat-tailed returns, volatility clustering, square-root impact, imbalance predicting the next move — before comparative results from it mean anything.
 
-The web app checks the first two on every finished run (Market realism), together with whether returns are unpredictable, as they nearly are in real markets. It doesn't count what the tick size alone explains: when most returns are zero, the few that aren't look like fat tails.
+The web app checks the first two and the last on every finished run (Market realism), together with whether returns are unpredictable, as they nearly are in real markets. It doesn't count what the tick size alone explains: when most returns are zero, the few that aren't look like fat tails.
 
 ### Preset Experiments
 

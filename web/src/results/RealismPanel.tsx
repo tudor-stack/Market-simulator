@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { SimResult } from '../api/types';
 import { fmtInt, fmtNum, fmtPct, fmtSigned } from './format';
+import { imbalancePairs, measureImbalance, PAIRS_NEEDED, type ImbalanceCheck } from './imbalance';
 import {
   logReturns,
   measureRealism,
@@ -13,6 +14,7 @@ import {
 
 const RETURNS_COLOR = '#2a78d6';
 const SIZE_COLOR = '#eb6834';
+const PLUS_MINUS = '\u00b1';
 
 interface Props {
   result: SimResult;
@@ -44,7 +46,7 @@ export function RealismPanel({ result }: Props) {
       </div>
 
       {result.complete ? (
-        <RealismResult mid={result.series.mid} factor={interval.ns / baseNs} interval={interval.label} />
+        <RealismResult series={result.series} factor={interval.ns / baseNs} interval={interval.label} />
       ) : (
         <p className="panel-empty">Available when the run completes</p>
       )}
@@ -53,14 +55,15 @@ export function RealismPanel({ result }: Props) {
 }
 
 interface RealismResultProps {
-  mid: number[];
+  series: SimResult['series'];
   factor: number; // buckets per return
   interval: string;
 }
 
-function RealismResult({ mid, factor, interval }: RealismResultProps) {
-  const returns = useMemo(() => logReturns(mid, factor), [mid, factor]);
+function RealismResult({ series, factor, interval }: RealismResultProps) {
+  const returns = useMemo(() => logReturns(series.mid, factor), [series, factor]);
   const realism = useMemo(() => measureRealism(returns), [returns]);
+  const imbalance = useMemo(() => measureImbalance(imbalancePairs(series, factor)), [series, factor]);
 
   if (!realism) {
     return (
@@ -71,13 +74,22 @@ function RealismResult({ mid, factor, interval }: RealismResultProps) {
     );
   }
   const undecided = [realism.fatTails, realism.unpredictable, realism.clustering].some((c) => c.verdict === 'unknown');
+  const needed = [
+    ...(undecided && returns.length < RETURNS_NEEDED
+      ? [`The first three checks need about ${fmtInt(RETURNS_NEEDED)}.`]
+      : []),
+    ...(imbalance?.verdict === 'unknown' && returns.length < PAIRS_NEEDED
+      ? [`The imbalance check needs about ${fmtInt(PAIRS_NEEDED)}.`]
+      : []),
+  ];
   return (
     <>
-      <Checks realism={realism} />
+      <Checks realism={realism} imbalance={imbalance} interval={interval} />
       <AutocorrelationChart realism={realism} interval={interval} />
+      {imbalance && <ImbalanceChart check={imbalance} interval={interval} />}
       <p className="panel-note">
         {fmtInt(realism.returns)} returns of the mid, {fmtPct(realism.zeros)} of them zero.
-        {undecided && realism.returns < RETURNS_NEEDED && ` Every check needs about ${fmtInt(RETURNS_NEEDED)}: run longer.`}
+        {needed.length > 0 && ` ${needed.join(' ')} Run longer or choose a shorter interval.`}
       </p>
     </>
   );
@@ -85,7 +97,13 @@ function RealismResult({ mid, factor, interval }: RealismResultProps) {
 
 const VERDICTS: Record<Verdict, string> = { yes: 'Yes', no: 'No', unknown: 'Too short to tell' };
 
-function Checks({ realism: { fatTails, unpredictable, clustering } }: { realism: Realism }) {
+interface ChecksProps {
+  realism: Realism;
+  imbalance: ImbalanceCheck | null;
+  interval: string;
+}
+
+function Checks({ realism: { fatTails, unpredictable, clustering }, imbalance, interval }: ChecksProps) {
   return (
     <div className="table-scroll">
       <table className="data-table realism-table">
@@ -118,6 +136,15 @@ function Checks({ realism: { fatTails, unpredictable, clustering } }: { realism:
             measured={`Autocorrelation of the size ${fmtSigned(clustering.correlation)}, over lags 11 to 20`}
             compare="Real markets: positive and slow to fade"
           />
+          {imbalance && (
+            <Check
+              name="Imbalance predicts the next move"
+              hint="With more buyers than sellers waiting, the price is more likely to rise"
+              verdict={imbalance.verdict}
+              measured={`Correlation ${fmtSigned(imbalance.correlation)} with the move over the next ${interval}`}
+              compare="Real markets: positive, and strongest over short intervals"
+            />
+          )}
         </tbody>
       </table>
     </div>
@@ -244,6 +271,93 @@ function AutocorrelationChart({ realism, interval }: { realism: Realism; interva
             onPointerMove={follow}
             onPointerLeave={() => setLag(null)}
           />
+        </svg>
+      </div>
+    </figure>
+  );
+}
+
+// 1, 2 or 5 times a power of ten
+function niceStep(range: number, count: number): number {
+  const raw = range / count;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  return power * (raw / power > 5 ? 10 : raw / power > 2 ? 5 : raw / power > 1 ? 2 : 1);
+}
+
+function ImbalanceChart({ check: { levels }, interval }: { check: ImbalanceCheck; interval: string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const ends = levels.flatMap(({ move, half }) => [move - half, move + half]);
+  const lowest = Math.min(0, ...ends);
+  const highest = Math.max(0, ...ends);
+  const step = niceStep(highest - lowest || 1, 4);
+  const low = Math.floor(lowest / step);
+  const high = Math.ceil(highest / step);
+  const digits = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+  const ticks = Array.from({ length: high - low + 1 }, (_, i) => low + i);
+
+  const width = WIDTH - LEFT - RIGHT;
+  const x = (imbalance: number) => LEFT + ((imbalance + 1) / 2) * width;
+  const y = (move: number) => TOP + ((high - move / step) / (high - low)) * (HEIGHT - TOP - BOTTOM);
+  const line = levels.map((l, i) => `${i === 0 ? 'M' : 'L'}${x(l.imbalance)},${y(l.move)}`).join('');
+  const shown = hover === null ? null : levels[hover];
+
+  return (
+    <figure className="realism-chart">
+      <figcaption>
+        <span>Average move over the next {interval}, ticks, with its 95% interval</span>
+        {shown && (
+          <span>
+            After imbalance {fmtSigned(shown.imbalance)}: {fmtSigned(shown.move, digits + 1)} {PLUS_MINUS}{' '}
+            {fmtNum(shown.half, digits + 1)}
+          </span>
+        )}
+      </figcaption>
+      <div className="table-scroll">
+        <svg
+          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+          role="img"
+          aria-label={`Average move of the price after five levels of imbalance: ${levels
+            .map((l) => `${fmtSigned(l.imbalance)}: ${fmtSigned(l.move, digits + 1)}`)
+            .join(', ')}`}
+        >
+          {ticks.map((t) => (
+            <g key={t}>
+              <line
+                className={t === 0 ? 'realism-zero' : 'realism-grid'}
+                x1={LEFT}
+                x2={WIDTH - RIGHT}
+                y1={y(t * step)}
+                y2={y(t * step)}
+              />
+              <text x={LEFT - 8} y={y(t * step) + 4} textAnchor="end">
+                {(t * step).toFixed(digits)}
+              </text>
+            </g>
+          ))}
+          {[-1, -0.5, 0, 0.5, 1].map((v) => (
+            <text
+              key={v}
+              x={x(v)}
+              y={HEIGHT - BOTTOM + 16}
+              textAnchor={v === 1 ? 'end' : v === -1 ? 'start' : 'middle'}
+            >
+              {v === -1 ? '-1, only sellers' : v === 1 ? '1, only buyers' : v}
+            </text>
+          ))}
+          <text x={LEFT + width / 2} y={HEIGHT - 6} textAnchor="middle">
+            Imbalance of the top 5 levels before the move, in five equal groups
+          </text>
+          <path className="realism-line" style={{ stroke: RETURNS_COLOR }} d={line} />
+          {levels.map((l, i) => (
+            <g key={i} onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}>
+              <path
+                className="realism-interval"
+                d={`M${x(l.imbalance)},${y(l.move - l.half)}V${y(l.move + l.half)}M${x(l.imbalance) - 5},${y(l.move - l.half)}h10M${x(l.imbalance) - 5},${y(l.move + l.half)}h10`}
+              />
+              <circle cx={x(l.imbalance)} cy={y(l.move)} r={hover === i ? 6 : 4} fill={RETURNS_COLOR} />
+              <circle cx={x(l.imbalance)} cy={y(l.move)} r={16} fill="transparent" />
+            </g>
+          ))}
         </svg>
       </div>
     </figure>
