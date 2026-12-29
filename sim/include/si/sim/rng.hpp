@@ -89,6 +89,7 @@ private:
 
 // Stream ids. Agents get one stream each: agent_stream(population, index).
 inline constexpr std::uint64_t kFundamentalStream = 1;
+inline constexpr std::uint64_t kVolatilityStream = 2;
 
 constexpr std::uint64_t agent_stream(std::uint64_t population, std::uint64_t index) {
     return (std::uint64_t{1} << 63U) | (population << 40U) | index;

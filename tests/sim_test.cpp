@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -181,6 +183,75 @@ TEST(Fundamental, RealizedVolatilityMatches) {
         prev = cur;
     }
     EXPECT_NEAR(std::sqrt(sum_sq / kSeconds), sigma, sigma * 0.05);
+}
+
+// Volatility that varies must not change V when it is off, and must keep the
+// configured volatility on average when it is on
+TEST(Fundamental, VaryingVolatilityKeepsTheConfiguredAverage) {
+    const double sigma = 0.0005;
+    double sum_sq = 0;
+    int count = 0;
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        si::sim::FundamentalProcess v({.initial_ticks = 10'000,
+                                       .volatility_per_sec = sigma,
+                                       .jump_rate_per_sec = 0,
+                                       .jump_size_ticks = 0,
+                                       .volatility_variation = 0.5,
+                                       .volatility_memory_sec = 5},
+                                      seed);
+        double prev = v.value_at(0);
+        for (int s = 1; s <= 1'000; ++s, ++count) {
+            const double cur = v.value_at(static_cast<std::int64_t>(s) * 1'000'000'000);
+            const double r = std::log(cur / prev);
+            sum_sq += r * r;
+            prev = cur;
+        }
+    }
+    EXPECT_NEAR(std::sqrt(sum_sq / count), sigma, sigma * 0.05);
+}
+
+TEST(Fundamental, VaryingVolatilityClusters) {
+    // Mean autocorrelation of the size of 1 s returns over lags 11 to 20
+    const auto clustering = [](double variation) {
+        si::sim::FundamentalProcess v({.initial_ticks = 10'000,
+                                       .volatility_per_sec = 0.0005,
+                                       .jump_rate_per_sec = 0,
+                                       .jump_size_ticks = 0,
+                                       .volatility_variation = variation,
+                                       .volatility_memory_sec = 60},
+                                      21);
+        std::vector<double> sizes;
+        double prev = v.value_at(0);
+        for (std::int64_t s = 1; s <= 7'200; ++s) {
+            const double cur = v.value_at(s * 1'000'000'000);
+            sizes.push_back(std::abs(std::log(cur / prev)));
+            prev = cur;
+        }
+        const double mean =
+            std::accumulate(sizes.begin(), sizes.end(), 0.0) / static_cast<double>(sizes.size());
+        double variance = 0;
+        double covariance = 0;
+        for (std::size_t i = 20; i < sizes.size(); ++i) {
+            variance += (sizes[i] - mean) * (sizes[i] - mean);
+            for (std::size_t lag = 11; lag <= 20; ++lag) {
+                covariance += (sizes[i] - mean) * (sizes[i - lag] - mean) / 10;
+            }
+        }
+        return covariance / variance;
+    };
+    // Theory: (exp(0.25 * 0.77) - 1) / (pi / 2 * exp(0.25) - 1) = 0.21
+    EXPECT_NEAR(clustering(0.5), 0.21, 0.07);
+    EXPECT_NEAR(clustering(0), 0, 0.02);
+}
+
+TEST(Fundamental, VolatilityMemoryMustBePositive) {
+    EXPECT_THROW(si::sim::FundamentalProcess({.initial_ticks = 10'000,
+                                              .volatility_per_sec = 0.0005,
+                                              .jump_rate_per_sec = 0,
+                                              .jump_size_ticks = 0,
+                                              .volatility_variation = 0.5},
+                                             1),
+                 std::invalid_argument);
 }
 
 TEST(Fundamental, JumpsArriveAtRateWithFixedSize) {

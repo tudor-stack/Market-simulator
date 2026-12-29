@@ -19,6 +19,10 @@ export type ImportResult =
       unknown: string[]; // in the file, but not parameters
     };
 
+// Files saved before a field existed keep the market they had, even where the
+// default is now something else. The API does the same.
+const BEFORE_IT_EXISTED: Record<string, number> = { 'fundamental.volatility_variation': 0 };
+
 const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 
@@ -69,7 +73,9 @@ function fill<T>(
   for (const spec of specs) {
     const path = join(base, spec.path);
     const value = getPath(source, spec.path);
-    if (value === undefined) {
+    if (value === undefined && path in BEFORE_IT_EXISTED) {
+      out = setPath(out, spec.path, BEFORE_IT_EXISTED[path]);
+    } else if (value === undefined) {
       missing.push(path);
     } else if (spec.type === 'distribution' && spec.family) {
       const kind = String(getPath(value, 'kind') ?? 'missing');

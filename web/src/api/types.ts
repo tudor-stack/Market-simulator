@@ -34,6 +34,8 @@ export interface InstrumentConfig {
 
 export interface FundamentalConfig {
   volatility_per_sec: number;
+  volatility_variation: number; // std of log volatility over time, 0 = constant
+  volatility_memory_sec: number;
   jump_rate_per_sec: number;
   jump_size: number;
 }

@@ -35,7 +35,7 @@ export const PRESETS: Preset[] = [
   {
     id: 'volatile',
     label: 'Volatile, with jumps',
-    description: 'V(t) moves five times as much and jumps 25 ticks about every 5 s.',
+    description: 'V(t) moves twice as much and jumps 25 ticks about every 5 s.',
     set: {
       'fundamental.volatility_per_sec': 0.001,
       'fundamental.jump_rate_per_sec': 0.2,

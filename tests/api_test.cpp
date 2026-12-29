@@ -28,7 +28,13 @@ json example_config() {
       "burn_in_ns": 0,
       "base_interval_ns": 100000000,
       "instrument": { "tick_size": 1, "initial_price": 10000, "lot_size": 1, "price_band_ticks": 5000 },
-      "fundamental": { "volatility_per_sec": 0.0002, "jump_rate_per_sec": 0.0, "jump_size": 0.0 },
+      "fundamental": {
+        "volatility_per_sec": 0.0005,
+        "volatility_variation": 0.5,
+        "volatility_memory_sec": 60,
+        "jump_rate_per_sec": 0.0,
+        "jump_size": 0.0
+      },
       "rules": {
         "allocation": "price_time", "maker_fee_bps": -0.2, "taker_fee_bps": 0.5,
         "post_only_enabled": true, "market_order_protection_ticks": 50, "self_trade_prevention": "cancel_oldest"
@@ -45,7 +51,7 @@ json example_config() {
           "feed_latency": { "kind": "lognormal", "median_ns": 20000, "sigma": 0.5 },
           "order_latency": { "kind": "lognormal", "median_ns": 15000, "sigma": 0.5 } },
         { "type": "informed", "count": 10,
-          "params": { "signal_noise": 0.3, "signal_delay_ms": 100, "threshold_ticks": 3, "aggression": 0.5 },
+          "params": { "signal_noise": 2.5, "signal_delay_ms": 100, "threshold_ticks": 3, "aggression": 0.5 },
           "feed_latency": { "kind": "lognormal", "median_ns": 50000, "sigma": 0.6 },
           "order_latency": { "kind": "lognormal", "median_ns": 30000, "sigma": 0.6 } },
         { "type": "momentum", "count": 15,
@@ -282,9 +288,11 @@ TEST(JobRegistry, FundamentalSeriesComesFromSim) {
 
     // Same seed and parameters: V(t) in the result is sim::FundamentalProcess
     si::sim::FundamentalProcess expected({.initial_ticks = 10'000,
-                                          .volatility_per_sec = 0.0002,
+                                          .volatility_per_sec = 0.0005,
                                           .jump_rate_per_sec = 0.5,
-                                          .jump_size_ticks = 20},
+                                          .jump_size_ticks = 20,
+                                          .volatility_variation = 0.5,
+                                          .volatility_memory_sec = 60},
                                          config.seed);
     const json fundamental = (*jobs.result(id, 0))["series"]["fundamental"];
     ASSERT_EQ(fundamental.size(), 600U);
