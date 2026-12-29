@@ -276,6 +276,101 @@
     fill: var(--text-h);
 }
 
+.realism-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 10px;
+}
+
+    .realism-head h3 {
+        margin: 0;
+    }
+
+.realism-table {
+    width: 100%;
+    white-space: normal;
+}
+
+    .realism-table th,
+    .realism-table td {
+        text-align: left;
+        vertical-align: top;
+    }
+
+    .realism-table .field-hint {
+        display: block;
+    }
+
+.realism-verdict {
+    white-space: nowrap;
+}
+
+    td.realism-verdict {
+        font-weight: 600;
+    }
+
+.realism-chart {
+    margin: 14px 0 0;
+}
+
+    .realism-chart figcaption {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        margin-bottom: 4px;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        color: var(--text-h);
+    }
+
+    .realism-chart svg {
+        display: block;
+        width: 100%;
+        min-width: 560px;
+        height: auto;
+    }
+
+    .realism-chart text {
+        font-size: 12px;
+        fill: var(--text);
+    }
+
+.realism-key {
+    display: inline-block;
+    width: 14px;
+    height: 3px;
+    margin-right: 6px;
+    vertical-align: middle;
+}
+
+.realism-key--band {
+    height: 10px;
+    background: var(--text);
+    opacity: 0.25;
+}
+
+.realism-band {
+    fill: var(--text);
+    opacity: 0.18;
+}
+
+.realism-grid {
+    stroke: var(--border);
+}
+
+.realism-zero,
+.realism-cursor {
+    stroke: var(--text);
+}
+
+.realism-line {
+    fill: none;
+    stroke-width: 2;
+}
+
 .config-form {
     display: flex;
     flex-direction: column;
