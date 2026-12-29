@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "si/api/config_json.hpp"
@@ -154,6 +155,19 @@ TEST(Schema, BurnInCanBeLeftOut) {
     json body = default_config();
     body.erase("burn_in_ns");
     EXPECT_EQ(si::api::parse_config(body).burn_in_ns, 0);
+}
+
+TEST(Schema, FeePassthroughCanBeLeftOut) {
+    json body = default_config();
+    body["populations"][1]["params"]["fee_passthrough"] = 0.5;
+    const auto passthrough = [&] {
+        const auto config = si::api::parse_config(body);
+        return std::get<si::gateway::MarketMakerParams>(config.populations[1].params)
+            .fee_passthrough;
+    };
+    EXPECT_EQ(passthrough(), 0.5);
+    body["populations"][1]["params"].erase("fee_passthrough");
+    EXPECT_EQ(passthrough(), 0);
 }
 
 TEST(Schema, EveryChoiceIsAcceptedAndOthersAreNot) {

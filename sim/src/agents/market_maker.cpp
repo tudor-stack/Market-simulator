@@ -8,8 +8,11 @@ namespace si::sim {
 MarketMaker::MarketMaker(std::uint32_t index,
                          Rng rng,
                          std::int64_t reference_price,
-                         const MarketMakerParams& params)
-    : AgentBase(index, rng, reference_price), params_(params) {}
+                         const MarketMakerParams& params,
+                         double maker_fee_bps)
+    : AgentBase(index, rng, reference_price),
+      params_(params),
+      fee_rate_(params.fee_passthrough * maker_fee_bps / 10'000.0) {}
 
 double MarketMaker::mid() const {
     return book().two_sided() ? book().mid() : static_cast<double>(reference());
@@ -46,7 +49,8 @@ void MarketMaker::on_fill(const Fill& fill) {
 void MarketMaker::requote(Commands& out) {
     quoted_mid_ = mid();
     const double center = quoted_mid_ - params_.skew_factor * static_cast<double>(inventory());
-    const auto half = static_cast<double>(params_.half_spread_ticks);
+    const double half =
+        std::max(0.5, static_cast<double>(params_.half_spread_ticks) + fee_rate_ * quoted_mid_);
     const std::int64_t bid = std::max<std::int64_t>(1, std::llround(std::floor(center - half)));
     const std::int64_t ask =
         std::max<std::int64_t>(bid + 1, std::llround(std::ceil(center + half)));

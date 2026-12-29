@@ -144,6 +144,29 @@ TEST(MarketSimulation, SameSeedSameRun) {
     EXPECT_FALSE(same_buckets(a.buckets, c.buckets));
 }
 
+TEST(MarketSimulation, MakerFeeMovesTheSpreadOnlyWhenPassedOn) {
+    const auto with = [](double passthrough, double maker_fee_bps) {
+        SimConfig config = make_config(42, 60);
+        config.fundamental.jump_rate_per_sec = 0;
+        config.rules.maker_fee_bps = maker_fee_bps;
+        config.rules.taker_fee_bps = 5;
+        std::get<sim::MarketMakerParams>(config.populations[1].params).fee_passthrough =
+            passthrough;
+        return run(config);
+    };
+    const auto spread = [&](double fee) {
+        return with(1, fee).summary.market_quality.time_weighted_spread_ticks;
+    };
+    const double rebate = spread(-1);
+    const double free = spread(0);
+    const double fee = spread(2);
+    EXPECT_LT(rebate, free - 0.2);
+    EXPECT_GT(fee, free + 0.2);
+
+    // Not passed on, the fee changes who pays whom but not the market
+    EXPECT_TRUE(same_buckets(with(0, -1).buckets, with(0, 2).buckets));
+}
+
 TEST(MarketSimulation, OrdersReachTheBookAfterTheOrderLatency) {
     SimConfig config = make_config(1, 60);
     // Only market makers; they quote at t = 0

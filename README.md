@@ -167,7 +167,7 @@ The primary interface is not a trading screen — it is an experiment designer. 
 ### Preset Experiments
 
 - Tick size sweep: does a smaller tick narrow spreads, or fragment depth and erode queue priority?
-- Maker rebate sweep: how much of a rebate is passed through to the quoted spread?
+- Maker rebate sweep: how much of a rebate reaches the quoted spread? Agents ignore fees unless market makers have `fee_passthrough` above 0, and quotes are whole ticks, so use fees of 1 bps (1 tick at the default price) or more.
 - Latency stratification: a market with a fast minority versus one with uniform latency at the same mean.
 - Price-time versus pro-rata allocation.
 - Informed trader density: spread should widen endogenously.
@@ -320,7 +320,8 @@ The backend does not block until the simulation finishes — it returns immediat
         "quote_size": 100,
         "refresh_ms": 50,
         "inventory_limit": 1000,
-        "skew_factor": 0.002
+        "skew_factor": 0.002,
+        "fee_passthrough": 0       // 0..1, share of the maker fee that moves the quotes; 0 if left out
       },
       "feed_latency":  { "kind": "lognormal", "median_ns": 20000, "sigma": 0.5 },
       "order_latency": { "kind": "lognormal", "median_ns": 15000, "sigma": 0.5 }

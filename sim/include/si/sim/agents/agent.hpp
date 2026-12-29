@@ -19,11 +19,13 @@ namespace si::sim {
 using Agent = std::variant<NoiseTrader, MarketMaker, InformedTrader, MomentumTrader>;
 
 // `index` is the agent's place in the run (it goes into its order ids); give
-// each agent its own stream: Rng(seed, agent_stream(population, i)).
+// each agent its own stream: Rng(seed, agent_stream(population, i)). Only market
+// makers look at the maker fee (negative = rebate).
 Agent make_agent(const StrategyParams& params,
                  std::uint32_t index,
                  Rng rng,
-                 std::int64_t reference_price);
+                 std::int64_t reference_price,
+                 double maker_fee_bps = 0);
 
 inline std::int64_t start(Agent& agent, std::int64_t now) {
     return std::visit([&](auto& a) { return a.start(now); }, agent);

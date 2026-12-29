@@ -70,6 +70,7 @@ export interface MarketMakerParams {
   refresh_ms: number;
   inventory_limit: number;
   skew_factor: number;
+  fee_passthrough: number; // 0..1, share of the maker fee that moves the quotes
 }
 
 export interface InformedParams {

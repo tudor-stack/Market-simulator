@@ -352,7 +352,8 @@
         { "path": "quote_size", "label": "Quote size", "type": "int", "default": 100, "min": 1, "max": 1000000, "unit": "lots", "description": "Lots quoted on each side" },
         { "path": "refresh_ms", "label": "Refresh", "type": "int", "default": 50, "min": 1, "max": 86400000, "unit": "ms", "description": "Requote timer; also requotes when the mid moves by the half spread" },
         { "path": "inventory_limit", "label": "Inventory limit", "type": "int", "default": 1000, "min": 0, "max": 1000000000, "unit": "lots", "description": "Stops quoting the side that would add to inventory past this; 0 = no limit" },
-        { "path": "skew_factor", "label": "Skew factor", "type": "float", "default": 0.002, "min": 0, "max": 1000, "description": "Quote center moves by -skew_factor x inventory ticks" }
+        { "path": "skew_factor", "label": "Skew factor", "type": "float", "default": 0.002, "min": 0, "max": 1000, "description": "Quote center moves by -skew_factor x inventory ticks" },
+        { "path": "fee_passthrough", "label": "Fee passthrough", "type": "float", "default": 0, "min": 0, "max": 1, "description": "Share of the maker fee that moves the quotes: a rebate brings them closer, a fee pushes them apart. 1 bps is 1 tick at a price of 10,000 ticks; quotes are whole ticks, so small fees change little" }
       ],
       "default": {
         "type": "market_maker",
@@ -362,7 +363,8 @@
           "quote_size": 100,
           "refresh_ms": 50,
           "inventory_limit": 1000,
-          "skew_factor": 0.002
+          "skew_factor": 0.002,
+          "fee_passthrough": 0
         },
         "feed_latency": { "kind": "lognormal", "median_ns": 20000, "sigma": 0.5 },
         "order_latency": { "kind": "lognormal", "median_ns": 15000, "sigma": 0.5 }

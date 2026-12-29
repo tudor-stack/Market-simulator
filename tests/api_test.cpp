@@ -47,7 +47,7 @@ json example_config() {
           "feed_latency": { "kind": "lognormal", "median_ns": 500000, "sigma": 0.8 },
           "order_latency": { "kind": "lognormal", "median_ns": 300000, "sigma": 0.8 } },
         { "type": "market_maker", "count": 5,
-          "params": { "half_spread_ticks": 2, "quote_size": 100, "refresh_ms": 50, "inventory_limit": 1000, "skew_factor": 0.002 },
+          "params": { "half_spread_ticks": 2, "quote_size": 100, "refresh_ms": 50, "inventory_limit": 1000, "skew_factor": 0.002, "fee_passthrough": 0 },
           "feed_latency": { "kind": "lognormal", "median_ns": 20000, "sigma": 0.5 },
           "order_latency": { "kind": "lognormal", "median_ns": 15000, "sigma": 0.5 } },
         { "type": "informed", "count": 10,

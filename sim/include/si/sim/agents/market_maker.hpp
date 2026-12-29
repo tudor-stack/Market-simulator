@@ -2,7 +2,10 @@
 
 // Quotes both sides around the mid it sees, shifted against its inventory:
 //   center = mid - skew_factor * inventory
-//   bid    = floor(center - half_spread),  ask = ceil(center + half_spread)
+//   bid    = floor(center - half),  ask = ceil(center + half)
+// where half = half_spread + fee_passthrough * maker fee in ticks. A rebate is
+// a negative fee, so it brings the quotes closer. Rounding is away from the
+// center on both sides; half is at least 0.5, so the quotes never meet.
 // Requotes on its timer and when the mid moves half_spread or more from the
 // last quote (at most once per timestamp, since its own quotes move the mid). A side whose price is
 // unchanged keeps its order (and its queue position). It stops bidding once inventory reaches
@@ -18,7 +21,8 @@ public:
     MarketMaker(std::uint32_t index,
                 Rng rng,
                 std::int64_t reference_price,
-                const MarketMakerParams& params);
+                const MarketMakerParams& params,
+                double maker_fee_bps = 0);
 
     // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
     std::int64_t start(std::int64_t now) { return now; }
@@ -39,6 +43,7 @@ private:
     [[nodiscard]] double mid() const;
 
     MarketMakerParams params_;
+    double fee_rate_;  // passed-through maker fee, as a fraction of the price
     Quote bid_;
     Quote ask_;
     double quoted_mid_ = 0.0;
