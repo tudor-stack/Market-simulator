@@ -344,7 +344,8 @@ The backend does not block until the simulation finishes — it returns immediat
         "signal_noise": 2.5,
         "signal_delay_ms": 100,
         "threshold_ticks": 3,
-        "aggression": 0.5
+        "aggression": 0.5,
+        "inventory_limit": 0       // lots, long or short; 0 = no limit, also if left out
       },
       "feed_latency":  { "kind": "lognormal", "median_ns": 50000, "sigma": 0.6 },
       "order_latency": { "kind": "lognormal", "median_ns": 30000, "sigma": 0.6 }

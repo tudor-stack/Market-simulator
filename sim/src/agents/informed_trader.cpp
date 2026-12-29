@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace si::sim {
 
@@ -24,6 +25,12 @@ void InformedTrader::on_book(const BookTop& book, Commands& out) {
 
 void InformedTrader::on_fill(const Fill& fill) {
     track(fill);
+    if (const auto it = std::ranges::find(open_, fill.id, &Open::id); it != open_.end()) {
+        it->qty -= fill.qty;
+        if (fill.done) {
+            open_.erase(it);
+        }
+    }
     if (!fill.done) {
         return;
     }
@@ -39,6 +46,26 @@ void InformedTrader::cancel_resting(Commands& out) {
         out.push_back({.type = CommandType::Cancel, .id = resting_});
         resting_ = 0;
     }
+}
+
+void InformedTrader::send(const Command& order, Commands& out) {
+    if (params_.inventory_limit > 0) {
+        open_.push_back({order.id, order.side, order.qty});
+    }
+    out.push_back(order);
+}
+
+std::int64_t InformedTrader::room(Side side) const {
+    if (params_.inventory_limit <= 0) {
+        return std::numeric_limits<std::int64_t>::max();
+    }
+    std::int64_t lots = params_.inventory_limit - sign(side) * inventory();
+    for (const Open& order : open_) {
+        if (order.side == side) {
+            lots -= order.qty;
+        }
+    }
+    return lots;
 }
 
 void InformedTrader::decide(Commands& out) {
@@ -62,19 +89,29 @@ void InformedTrader::decide(Commands& out) {
         cancel_resting(out);
         return;
     }
-    const std::int64_t qty = std::clamp<std::int64_t>(std::llround(edge), 1, kMaxOrderQty);
+    // Keep a resting order that is still at the touch; often it is the touch,
+    // and repricing against it would chase its own order across the spread
+    const bool still_good =
+        resting_ != 0 && resting_side_ == side &&
+        (side == Side::Buy ? resting_price_ >= top.bid : resting_price_ <= top.ask);
+
+    const std::int64_t qty =
+        std::min(std::clamp<std::int64_t>(std::llround(edge), 1, kMaxOrderQty), room(side));
+    if (qty <= 0) {  // at the limit
+        if (!still_good) {
+            cancel_resting(out);
+        }
+        return;
+    }
 
     if (rng().bernoulli(params_.aggression)) {
         cancel_resting(out);
         ioc_ = next_id();
-        out.push_back({CommandType::Ioc, ioc_, side, side == Side::Buy ? top.ask : top.bid, qty});
+        send({CommandType::Ioc, ioc_, side, side == Side::Buy ? top.ask : top.bid, qty}, out);
         return;
     }
 
-    // Keep a resting order that is still at the touch; often it is the touch,
-    // and repricing against it would chase its own order across the spread
-    if (resting_ != 0 && resting_side_ == side &&
-        (side == Side::Buy ? resting_price_ >= top.bid : resting_price_ <= top.ask)) {
+    if (still_good) {
         return;
     }
     // One tick inside the spread, or join the own touch when it is one tick wide
@@ -84,7 +121,7 @@ void InformedTrader::decide(Commands& out) {
     resting_ = next_id();
     resting_side_ = side;
     resting_price_ = price;
-    out.push_back({CommandType::Limit, resting_, side, price, qty});
+    send({CommandType::Limit, resting_, side, price, qty}, out);
 }
 
 }  // namespace si::sim

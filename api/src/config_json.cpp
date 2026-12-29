@@ -234,6 +234,7 @@ gw::StrategyParams parse_params(gw::AgentType type, const Reader& p) {
                 .signal_delay_ms = p.integer("signal_delay_ms", 0, kMaxMs),
                 .threshold_ticks = p.integer("threshold_ticks", 0, kMaxTicks),
                 .aggression = p.number("aggression", 0, 1),
+                .inventory_limit = p.integer_or("inventory_limit", 0, 0, kMaxInventory),
             };
         case gw::AgentType::Momentum:
             return gw::MomentumParams{

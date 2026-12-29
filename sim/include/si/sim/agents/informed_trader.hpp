@@ -11,6 +11,13 @@
 // own touch when the spread is one tick), and keeps that order while it is
 // still at the touch. It has at most one IOC in flight and one resting order,
 // which it cancels once the edge is gone.
+//
+// With an inventory_limit it never goes past that many lots, long or short: an
+// order is made smaller, or not sent, if filling everything still open on its
+// side would. Orders count as open until the book reports their end, so one
+// whose cancel is still on its way counts too.
+
+#include <vector>
 
 #include "si/sim/agents/agent_base.hpp"
 #include "si/sim/agents/params.hpp"
@@ -37,6 +44,9 @@ public:
 private:
     void decide(Commands& out);
     void cancel_resting(Commands& out);
+    void send(const Command& order, Commands& out);
+    // Lots it may still order on this side
+    [[nodiscard]] std::int64_t room(Side side) const;
 
     InformedParams params_;
     double estimate_ = 0.0;
@@ -46,6 +56,13 @@ private:
     OrderId resting_ = 0;
     Side resting_side_ = Side::Buy;
     std::int64_t resting_price_ = 0;
+
+    struct Open {
+        OrderId id;
+        Side side;
+        std::int64_t qty;  // not filled yet, as far as it knows
+    };
+    std::vector<Open> open_;  // only kept with an inventory limit
 };
 
 }  // namespace si::sim

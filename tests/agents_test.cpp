@@ -379,6 +379,58 @@ TEST(InformedTrader, RestsInsideTheSpreadAndCancelsWhenTheEdgeIsGone) {
     EXPECT_EQ(out[1].id, out[0].id);
 }
 
+InformedTrader limited_trader(double aggression, std::int64_t limit) {
+    InformedParams params = informed_params(aggression);
+    params.inventory_limit = limit;
+    return {0, Rng(1, 1), 100, params};
+}
+
+TEST(InformedTrader, StopsAtTheInventoryLimitButTradesBack) {
+    InformedTrader trader = limited_trader(1.0, 6);
+    Commands out;
+    trader.on_book(top(99, 101), out);
+    trader.on_signal(105.0, out);  // edge 4
+    ASSERT_EQ(out.size(), 1U);
+    trader.on_fill({out[0].id, Side::Buy, 101, 4, true});
+
+    trader.on_signal(105.0, out);  // room for 2 of 4
+    ASSERT_EQ(out.size(), 2U);
+    EXPECT_EQ(out[1].qty, 2);
+    trader.on_fill({out[1].id, Side::Buy, 101, 2, true});
+
+    trader.on_signal(105.0, out);  // long 6: nothing more
+    EXPECT_EQ(out.size(), 2U);
+
+    trader.on_signal(90.0, out);  // edge 9 the other way, from +6 to -3
+    ASSERT_EQ(out.size(), 3U);
+    EXPECT_EQ(out[2].side, Side::Sell);
+    EXPECT_EQ(out[2].qty, 9);
+}
+
+TEST(InformedTrader, CountsOrdersThatMayStillFill) {
+    InformedTrader trader = limited_trader(0.0, 5);
+    Commands out;
+    trader.on_book(top(99, 103), out);
+    trader.on_signal(107.0, out);  // edge 4: rests 4 at 100
+    ASSERT_EQ(out.size(), 1U);
+
+    // The bid moves past it: cancel and requote. Until the book confirms the
+    // cancel those 4 can still fill, so only 1 more fits
+    trader.on_book(top(101, 103), out);
+    ASSERT_EQ(out.size(), 3U);
+    EXPECT_EQ(out[1].type, CommandType::Cancel);
+    EXPECT_EQ(out[2].qty, 1);
+
+    // Both end, the first after 1 lot was filled: long 1, room for 4 again
+    trader.on_fill({out[0].id, Side::Buy, 100, 1, false});
+    trader.on_fill({out[0].id, Side::Buy, 0, 0, true});
+    trader.on_fill({out[2].id, Side::Buy, 0, 0, true});
+    trader.on_book(top(101, 103), out);
+    ASSERT_EQ(out.size(), 4U);
+    EXPECT_EQ(out[3].qty, 4);
+    EXPECT_EQ(trader.inventory(), 1);
+}
+
 TEST(InformedTrader, NoiseMovesTheEstimate) {
     InformedParams p = informed_params(1.0);
     p.signal_noise = 2.0;

@@ -78,6 +78,7 @@ export interface InformedParams {
   signal_delay_ms: number;
   threshold_ticks: number;
   aggression: number;
+  inventory_limit: number; // lots, 0 = no limit
 }
 
 export interface MomentumParams {

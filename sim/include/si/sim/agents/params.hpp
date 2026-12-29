@@ -27,10 +27,11 @@ struct MarketMakerParams {
 };
 
 struct InformedParams {
-    double signal_noise;           // std dev of the estimate's error, ticks
-    std::int64_t signal_delay_ms;  // the estimate is of V this long ago
-    std::int64_t threshold_ticks;  // minimum edge to trade
-    double aggression;             // probability of crossing; otherwise join the touch
+    double signal_noise;               // std dev of the estimate's error, ticks
+    std::int64_t signal_delay_ms;      // the estimate is of V this long ago
+    std::int64_t threshold_ticks;      // minimum edge to trade
+    double aggression;                 // probability of crossing; otherwise join the touch
+    std::int64_t inventory_limit = 0;  // most lots held, long or short; 0 = no limit
 };
 
 struct MomentumParams {
