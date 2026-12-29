@@ -226,6 +226,7 @@ gw::StrategyParams parse_params(gw::AgentType type, const Reader& p) {
                 .refresh_ms = p.integer("refresh_ms", 1, kMaxMs),
                 .inventory_limit = p.integer("inventory_limit", 0, kMaxInventory),
                 .skew_factor = p.number("skew_factor", 0, kMaxSkew),
+                .fee_passthrough = p.number_or("fee_passthrough", 0, 0, 1),
             };
         case gw::AgentType::Informed:
             return gw::InformedParams{

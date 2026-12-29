@@ -44,6 +44,7 @@ export const defaultConfig: SimConfig = {
         refresh_ms: 50,
         inventory_limit: 1_000,
         skew_factor: 0.002,
+        fee_passthrough: 0,
       },
       feed_latency: { kind: 'lognormal', median_ns: 20_000, sigma: 0.5 },
       order_latency: { kind: 'lognormal', median_ns: 15_000, sigma: 0.5 },

@@ -23,6 +23,7 @@ struct MarketMakerParams {
     std::int64_t refresh_ms;         // requote timer
     std::int64_t inventory_limit;    // stop quoting the side that adds to it
     double skew_factor;              // center moves by -skew_factor * inventory ticks
+    double fee_passthrough = 0;      // share of the maker fee that moves the quotes, 0..1
 };
 
 struct InformedParams {

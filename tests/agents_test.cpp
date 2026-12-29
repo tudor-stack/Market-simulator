@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -281,6 +282,38 @@ TEST(MarketMaker, StopsAddingPastTheInventoryLimit) {
     EXPECT_EQ(mm.bid().id, 0U);
     EXPECT_NE(mm.ask().id, 0U);
     EXPECT_EQ(find(out, CommandType::Limit), nullptr);  // the ask was kept
+}
+
+// At a mid of 10,000 ticks, 1 bps is 1 tick
+std::pair<std::int64_t, std::int64_t> quotes(double passthrough,
+                                             double fee_bps,
+                                             std::int64_t bid,
+                                             std::int64_t ask) {
+    MarketMakerParams params = mm_params(1000, 0.0);
+    params.fee_passthrough = passthrough;
+    MarketMaker mm(0, Rng(1, 1), 10'000, params, fee_bps);
+    Commands out;
+    mm.on_book(top(bid, ask), out);
+    out.clear();
+    (void)mm.on_wakeup(0, out);
+    return {mm.bid().price, mm.ask().price};
+}
+
+TEST(MarketMaker, PassesTheMakerFeeOnToItsQuotes) {
+    using Quotes = std::pair<std::int64_t, std::int64_t>;
+    EXPECT_EQ(quotes(1, 0, 9'999, 10'001), Quotes(9'998, 10'002));
+    EXPECT_EQ(quotes(1, -1, 9'999, 10'001), Quotes(9'999, 10'001));    // rebate: closer
+    EXPECT_EQ(quotes(1, 3, 9'999, 10'001), Quotes(9'995, 10'005));     // fee: further
+    EXPECT_EQ(quotes(0.5, 2, 9'999, 10'001), Quotes(9'997, 10'003));   // half of it
+    EXPECT_EQ(quotes(0, 3, 9'999, 10'001), Quotes(9'998, 10'002));     // ignored
+    EXPECT_EQ(quotes(1, 0.4, 9'999, 10'001), Quotes(9'997, 10'003));   // both rounded away
+    EXPECT_EQ(quotes(1, -0.4, 9'999, 10'001), Quotes(9'998, 10'002));  // from the center
+}
+
+TEST(MarketMaker, QuotesNeverMeetHoweverLargeTheRebate) {
+    using Quotes = std::pair<std::int64_t, std::int64_t>;
+    EXPECT_EQ(quotes(1, -10, 9'999, 10'001), Quotes(9'999, 10'001));
+    EXPECT_EQ(quotes(1, -10, 10'000, 10'001), Quotes(10'000, 10'001));  // mid between two ticks
 }
 
 // --- InformedTrader ------------------------------------------------------------

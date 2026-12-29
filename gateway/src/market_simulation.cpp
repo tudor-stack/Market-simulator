@@ -145,7 +145,11 @@ MarketSimulation::MarketSimulation(const SimConfig& config)
             const std::uint64_t stream = sim::agent_stream(p, static_cast<std::uint64_t>(i));
             const auto index = static_cast<std::uint32_t>(agents_.size());
             AgentSlot slot{
-                .agent = sim::make_agent(pop.params, index, sim::Rng(config.seed, stream), initial),
+                .agent = sim::make_agent(pop.params,
+                                         index,
+                                         sim::Rng(config.seed, stream),
+                                         initial,
+                                         config.rules.maker_fee_bps),
                 .population = p,
                 .latency_rng = sim::Rng(config.seed, stream | kLatencyStreamBit),
             };
