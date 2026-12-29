@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -145,6 +146,54 @@ TEST(Schema, EveryChoiceIsAcceptedAndOthersAreNot) {
             expect_rejected(body, p["path"], "an unknown choice");
         }
     }
+}
+
+// "no_effect_yet" has to be true: once a setting starts to change the market,
+// this fails until the mark is removed
+TEST(Schema, SettingsMarkedWithoutEffectDontChangeTheMarket) {
+    const auto market = [](const json& body) {
+        auto config = si::api::parse_config(body);
+        config.horizon_ns = 5'000'000'000;
+        si::gateway::MarketSimulation simulation(config);
+        std::vector<std::vector<std::int64_t>> out;
+        while (!simulation.done()) {
+            const auto b = simulation.next_bucket();
+            out.push_back({b.open, b.high, b.low, b.close, b.volume, b.trades, b.mid});
+        }
+        out.push_back({simulation.counters().total()});
+        return out;
+    };
+    const auto before = market(default_config());
+
+    int marked = 0;
+    for (const auto& p : schema()["params"]) {
+        if (!p.value("no_effect_yet", false)) {
+            continue;
+        }
+        ++marked;
+        std::vector<json> others;  // values that would show in the market if used
+        if (p.contains("choices")) {
+            for (const auto& choice : p["choices"]) {
+                others.push_back(choice["value"]);
+            }
+        } else if (p["type"] == "bool") {
+            others.emplace_back(!p["default"].get<bool>());
+        } else {
+            others.push_back(p["min"]);
+            others.emplace_back(p["default"].get<std::int64_t>() * 10);
+        }
+        for (const auto& value : others) {
+            json body = default_config();
+            body[pointer(p["path"])] = value;
+            EXPECT_EQ(market(body), before) << p["path"] << " = " << value;
+        }
+    }
+    EXPECT_GT(marked, 0) << "nothing is marked any more: remove this test and the mark";
+
+    // The comparison does notice a setting that is used
+    json body = default_config();
+    body["fundamental"]["volatility_per_sec"] = 0.002;
+    EXPECT_NE(market(body), before);
 }
 
 TEST(Schema, AgentParameterRangesMatchTheParser) {

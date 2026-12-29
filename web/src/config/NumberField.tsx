@@ -1,7 +1,7 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
 interface Props {
-  label: string;
+  label: ReactNode;
   value: number;
   onChange: (value: number) => void; // NaN while the text is not a number
   error?: string;

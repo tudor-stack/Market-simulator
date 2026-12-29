@@ -280,6 +280,7 @@ export interface ParamSpec {
   choices?: Choice[]; // enums, or preset values for numbers
   family?: DistributionFamily; // for type "distribution"
   description?: string;
+  no_effect_yet?: boolean; // accepted and validated, but the simulation doesn't use it yet
 }
 
 export interface DistributionKindSpec {

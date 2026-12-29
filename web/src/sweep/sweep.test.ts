@@ -36,11 +36,13 @@ function refused(path: string, range: Range, config = defaultConfig) {
 }
 
 describe('sweepParams', () => {
-  it('offers every numeric parameter except the seed', () => {
+  it('offers every numeric parameter except the seed and those without effect', () => {
     const paths = sweepParams(schema, defaultConfig).map((p) => p.path);
-    const global = schema.params.filter((p) => p.type === 'int' || p.type === 'float').map((p) => p.path);
-    expect(paths).toEqual(expect.arrayContaining(global.filter((p) => p !== 'seed')));
+    const global = schema.params.filter((p) => p.type === 'int' || p.type === 'float');
+    const offered = global.filter((p) => p.path !== 'seed' && !p.no_effect_yet).map((p) => p.path);
+    expect(paths).toEqual(expect.arrayContaining(offered));
     expect(paths).not.toContain('seed');
+    for (const p of schema.params.filter((p) => p.no_effect_yet)) expect(paths).not.toContain(p.path);
     expect(paths).not.toContain('rules.allocation');
     expect(new Set(paths).size).toBe(paths.length);
     for (const path of paths) expect(getPath(defaultConfig, path), path).toBeTypeOf('number');

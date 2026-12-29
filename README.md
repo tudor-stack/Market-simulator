@@ -213,6 +213,7 @@ The schema lives in [`api/schema.json`](api/schema.json). The server embeds it a
     {
       "path": "rules.allocation",
       "label": "Allocation",
+      "no_effect_yet": true,           // accepted, but the simulation doesn't use it yet
       "group": "rules",
       "type": "enum",
       "default": "price_time",
@@ -609,7 +610,7 @@ build\api\Debug\market-simulator.exe       # Windows (Visual Studio generator)
 
 Pass a port as the first argument or set `SI_PORT` to use another one. To point the web app at it, set `VITE_MOCK_API=false` in `web/.env.development` and restart `npm run dev`; the dev server proxies `/api` to port 8080.
 
-> **Status:** `run_simulation` runs the real agents and metrics in virtual time (`gateway/src/market_simulation.cpp`). Until the engine exists the book is a simple price-time `sim::FakeBook`, so the engine latency and throughput in the result are the fake book's; the engine replaces it behind the same loop and the same measurement.
+> **Status:** `run_simulation` runs the real agents and metrics in virtual time (`gateway/src/market_simulation.cpp`). Until the engine exists the book is a simple price-time `sim::FakeBook`, so the engine latency and throughput in the result are the fake book's; the engine replaces it behind the same loop and the same measurement. Tick size, lot size, price band, allocation, post-only, market order protection, self-trade prevention and threading don't change the simulation yet: they are marked `no_effect_yet` in the schema, and the form shows it.
 
 ### Pre-commit Hooks
 

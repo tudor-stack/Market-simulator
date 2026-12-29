@@ -22,6 +22,19 @@ interface FieldContext {
   replace: (path: string, value: unknown) => void;
 }
 
+// The label of a setting, marked when the simulation doesn't use it yet
+function specLabel(spec: ParamSpec): ReactNode {
+  if (!spec.no_effect_yet) return spec.label;
+  return (
+    <>
+      {spec.label}{' '}
+      <span className="field-tag" title="You can change it, but the simulated market stays the same until the matching engine is connected">
+        no effect yet
+      </span>
+    </>
+  );
+}
+
 function SelectField({
   label,
   value,
@@ -30,7 +43,7 @@ function SelectField({
   hint,
   onChange,
 }: {
-  label: string;
+  label: ReactNode;
   value: unknown;
   choices: { label: string; value: number | string }[];
   error?: string;
@@ -68,7 +81,7 @@ function ParamField({ spec, path, ctx }: { spec: ParamSpec; path: string; ctx: F
     return (
       <label className="field field--check" title={spec.description}>
         <input type="checkbox" checked={value === true} onChange={(e) => ctx.set(path, e.target.checked)} />
-        {spec.label}
+        <span>{specLabel(spec)}</span>
         {error && <span className="field-error">{error}</span>}
       </label>
     );
@@ -76,7 +89,7 @@ function ParamField({ spec, path, ctx }: { spec: ParamSpec; path: string; ctx: F
   if (spec.choices) {
     return (
       <SelectField
-        label={spec.label}
+        label={specLabel(spec)}
         value={value}
         choices={spec.choices}
         error={error}
@@ -87,7 +100,7 @@ function ParamField({ spec, path, ctx }: { spec: ParamSpec; path: string; ctx: F
   }
   return (
     <NumberField
-      label={spec.label}
+      label={specLabel(spec)}
       unit={spec.unit}
       step={spec.type === 'int' ? 1 : undefined}
       value={value as number}
