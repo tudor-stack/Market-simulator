@@ -14,7 +14,7 @@ add_executable(engine_tests
     engine_test.cpp
 )
 
-target_link_libraries(engine_tests PRIVATE GTest::gtest_main si::engine)
+target_link_libraries(engine_tests PRIVATE GTest::gtest_main si::engine si::sim)
 
 add_executable(api_tests
     api_test.cpp
