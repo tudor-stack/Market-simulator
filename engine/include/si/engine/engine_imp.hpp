@@ -22,6 +22,7 @@
 //   gone from orders_ (or belongs to a newer order), and stale keys are
 //   dropped when they reach the top of their heap.
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <queue>
@@ -42,6 +43,7 @@ public:
     [[nodiscard]] std::optional<Price> best_ask() const;
     [[nodiscard]] Quantity resting_qty(Side side, Price price) const;  // O(resting orders)
     [[nodiscard]] bool contains(OrderId id) const { return orders_.contains(id); }
+    [[nodiscard]] std::size_t resting_orders() const { return orders_.size(); }
 
 private:
     struct Key {
